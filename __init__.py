@@ -308,3 +308,5 @@ class StrataDiskLoader:
 
 NODE_CLASS_MAPPINGS = {"StrataDiskLoader": StrataDiskLoader}
 NODE_DISPLAY_NAME_MAPPINGS = {"StrataDiskLoader": "StrataDisk LTX Loader (SSD stream)"}
+from .generic import NODE_CLASS_MAPPINGS as _G, NODE_DISPLAY_NAME_MAPPINGS as _GD
+NODE_CLASS_MAPPINGS.update(_G); NODE_DISPLAY_NAME_MAPPINGS.update(_GD)
