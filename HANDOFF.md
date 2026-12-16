@@ -138,3 +138,54 @@ VRAM 8GB / RAM 32GB 노트북에서 대형 영상 모델을 돌리는 것이 목
 
 
 
+---
+
+## 범용 로더 (generic.py, StrataDisk Universal Loader)
+- 노드 이름: "StrataDisk Universal Loader (SSD stream)". 기존 LTX 전용 노드는 그대로 남겨 둠
+- model_name은 diffusion_models 목록에서 선택. 경로 하드코딩 없음
+- 블록 자동 탐색: 같은 접두어에 번호가 붙은 블록이 8개 이상이고 합계 2GB 이상인 목록
+- .strm 캐시 자동 생성: C:\ai_models\strata_cache\<모델명>.strm (+ .json)
+  - 원본 크기와 수정 시각이 바뀌면 다시 만듦. 만든 뒤 텐서 24개를 원본과 바이트 비교
+- 실측 (LTX 2.5, 280x320, 10초):
+  - 첫 실행: 캐시 생성 136초 (17.2GB, verify OK)
+  - 4.4초/스텝, 디스크 대기 1.4초, calls 48, stale 0
+- Flux 2 Klein 4B fp8: 블록 탐색(single_blocks x20)과 캐시 생성까지만 확인. 이미지 결과는 미검증
+- 주의: 드롭다운 기본값이 목록 맨 위 모델이라, 실행 전에 반드시 모델을 확인할 것
+
+## 키프레임(앵커 이미지) 생성기: Qwen Image 2.1
+- 워크플로: workflows/anchor_faceswap_qwen21.json
+  (ComfyUI 템플릿 "Qwen Image 2.1: 이미지 편집" 기반)
+- 모델 (E:\video\ai_models):
+  - diffusion_models/qwen_image_2.1_int8_convrot.safetensors (6.76GB)
+  - text_encoders/qwen3vl_8b_int8_convrot.safetensors (8.71GB)
+  - vae/qwen_image_2.1_vae_bf16.safetensors (0.63GB)
+  - 출처: huggingface.co/Comfy-Org/Qwen-Image-2.1
+- 라이선스: 연구·평가용. 상업적으로 쓰려면 별도 라이선스 필요
+  (상업용 대안: FLUX 3 Image Klein)
+- 선택 근거: Artificial Analysis 오픈 웨이트 리더보드 (2026-12 기준)
+  T2I 3위 Elo 1045, 편집 3위. 기존 Flux 2 Klein 4B는 T2I Elo 835.
+  MiniMax H3-Image와 HunyuanImage 3.0은 라이선스가 한국에서 유효하지 않음
+
+### 실행 설정
+- ComfyUI 실행: --disable-comfy-compiler 필수
+  (켜 두면 프롬프트를 바꾼 두 번째 실행에서 "aimdo memory compile error" 발생)
+- refine_prompt false, steps 25, resolution 1024, seed fixed
+- 맨 아래 PE 모델 칸은 refine_prompt가 false면 쓰이지 않음 (아무 파일이나 지정해도 됨)
+- 속도: 25스텝 1.24초/스텝, 한 장 약 70~75초 (출력 약 832x1248)
+
+### 사용법 (검증된 세 가지)
+| 목적 | image_1 | image_2 | 프롬프트 핵심 |
+|---|---|---|---|
+| 얼굴만 교체 | 기준 장면 + 마스크 편집기 Paint Pen으로 얼굴에 빨간 표시 | 인물 사진 | "In <image1>, replace the face and hair in the red area with the face and hairstyle of the man in <image2>. Do not add any new person ... No red marks in the result." |
+| 같은 장소에서 동작 변경 | 이전 결과 | 인물 사진 | "The woman in <image2> and the woman in <image1> are the same person. Keep her face, hairstyle and identity exactly the same ... New action: ..." |
+| 장소와 동작 변경 | 이전 결과 | 인물 사진 | 위와 같은 첫 문장 + "New scene: ..." |
+
+- man/woman을 인물에 맞게 바꿀 것. 성별 단어를 틀리면 인물이 바뀌지 않음
+- 이 방식으로 남자 장면이 여자로 바뀌면서 동작 변경까지 한 번에 됨
+
+### 실패 사례와 원인
+- 같은 사람 사진 두 장을 넣고 "the man from <image2>"라고 쓰면 두 사람이 나옴
+- 인물 사진을 image_1에 두면 사진 두 장이 좌우로 붙어서 나옴 (image_1이 편집 대상이기 때문)
+- 상반신 인물 사진을 참조로 넣고 얼굴 교체를 지시하면 사람이 추가됨 → 빨간 표시로 해결
+- StrataDisk 연결은 아직 안 함. 이 모델은 VRAM에 거의 들어가서 효과가 작음
+
