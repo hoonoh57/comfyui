@@ -70,14 +70,17 @@
 | M7 | 에이전트용 API 문서 | 에이전트가 문서만 보고 전체 과정 수행 |
 
 ## 8. 현재 단계
-- M0 완료 (VML_SPEC 4406c91, APP_PLAN 개정 3 5332422, push 완료). 다음은 M1: 에셋 레지스트리와 VML 컴파일러. 생성 없는 순수 Python이라 장중에도 진행 가능하고 ComfyUI가 필요 없다.
+- M1 완료 (코드 커밋 65beb1b, push 완료). studio/registry.py(에셋 레지스트리, sqlite3), studio/vml.py(상속과 컴파일러), studio/recipes.py(recipe.json 읽기), studio/cli.py, 예제 studio/examples/P01_lab.vml.json. 자체 시험 studio/test_m1.py 29개 통과(실측). 예제 S01-02가 참조 6개(start > char > outfit > place > prop > style, lock된 v1)와 이름표 프롬프트로 컴파일되고, 없는 ID(@prop:nothing)는 오류로 멈춘다.
+- 다음은 M2: 모델 선정 시험(같은 에셋으로 Qwen 2.1, FLUX 3 Klein 비교). 무거운 생성이므로 장 마감(15:30) 뒤에 한다. 시작 전에 8-4의 결정을 VML_SPEC 초안 2로 반영해서 커밋한다.
+- CLI: E:\video\comfyui\python_embeded\python.exe studio\cli.py -h (데이터 폴더 기본값 E:\video\studio_data, --data나 STUDIO_DATA로 변경). 시험: python studio\test_m1.py (임시 폴더만 씀)
 
 ### 8-1. 세션 시작 절차
 1. 저장소 폴더(E:\video\comfyui\ComfyUI\custom_nodes\ComfyUI-StrataDisk)에서 `git status --short`와 `git log -1 --oneline`을 실행한다.
-2. 결과가 8-2 기록과 같은지 확인한다. 다르면 M1을 시작하기 전에 차이의 원인부터 확인한다.
+2. 결과가 8-2 기록과 같은지 확인한다. 다르면 M2를 시작하기 전에 차이의 원인부터 확인한다.
+3. 문서는 GitHub raw 주소가 아니라 로컬 파일(또는 커밋 해시가 들어간 주소)로 읽는다. raw main 주소는 옛 내용을 줄 수 있다(2026-12-17 M1 세션에서 옛 APP_PLAN을 읽고 덮어쓸 뻔한 사고, 추정 원인: 캐시).
 
-### 8-2. 커밋하지 않은 로컬 상태 (세션 종료 시 스크립트로 자동 기록)
-- 기록 시각: 2026-12-17 20:12, 기준 커밋: 5332422
+### 8-2. 커밋하지 않은 로컬 상태
+- 기록 시각: 2026-12-17 M1 세션 종료, 기준: M1 코드 커밋 65beb1b 다음의 APP_PLAN 커밋
 - git status --short 결과:
   - `?? SESSION_NEXT.md.bak_20261217_191235`
   - `?? SESSION_NEXT.md.bak_20261217_193922`
@@ -85,11 +88,21 @@
 - __init__.py에 upscale_size 등록 없음.
 - 처리 결정은 M5에서 한다. 채택하면 실행 검증 후 커밋하고, 버리면 `git checkout -- __init__.py; Remove-Item upscale_size.py`
 - *.bak_* 파일은 문서 수정 스크립트가 만든 백업이다. 커밋 대상이 아니며 지워도 된다.
+- Write-Utf8 함수는 PowerShell 창마다 다시 정의해야 한다(창을 바꾸면 "인식되지 않습니다" 오류).
 
 ### 8-3. 보류 사항
 - upscale_size.py 채택 여부 -> M5에서 결정 (8-2 참고)
 - 워크플로 API 내보내기 -> M2/M3에서 레시피를 등록할 때 진행
 - VML_SPEC 6장의 모델 후보는 조사만 했고 로컬 검증은 하지 않았다 -> M2
+- 8-4의 결정을 VML_SPEC 초안 2에 반영 -> M2 시작 전
+
+### 8-4. M1에서 정한 것 (VML_SPEC에 아직 반영 안 함)
+- VML은 JSON으로 적는다(YAML 패키지를 쓰지 않으므로). use 안의 값은 그 단계에 직접 적은 값과 같다. 목록 교체는 {"=": [...]}, null은 상속을 끊는다.
+- @shot:<id>.last|first는 예약 참조다. 컴파일 때는 그 shot이 문서에 있는지만 검사하고, 파일은 M3/M4 실행 때 채운다.
+- max_refs를 넘으면 컴파일러는 시트 계획(마지막 슬롯의 sheet 목록)과 경고만 출력하고, 실제 합성은 실행기(M3)가 한다.
+- 등록 안 된 레시피는 경고만 하고 max_refs 제한 없이 컴파일한다.
+- lock은 studio.db의 project_lock에 둔다. 다시 lock해도 버전을 올리지 않는다. 버전 없이 쓰고 lock도 없으면 최신을 쓰고 경고한다. lock된 버전은 삭제할 수 없고, 삭제한 버전 번호는 다시 쓰지 않는다.
+- 에셋 이름 규칙: [a-z0-9][a-z0-9_-]*
 
 ## 9. 기존 자산과 실측 (상세는 SESSION_NEXT.md)
 - 이미지: workflows/anchor_faceswap_qwen21.json (Qwen Image 2.1, 참조 2장), 장당 약 70-75초 (HANDOFF.md)
