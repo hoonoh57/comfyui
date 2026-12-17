@@ -1,0 +1,25 @@
+{
+  "vml": 1,
+  "project": {
+    "id": "P01_lab",
+    "use": {"style": "@style:cine_v1", "aspect": "9:16", "fps": 24},
+    "cast": ["@char:minho", "@char:jiwoo"],
+    "take": {"recipe": "keyframe_flux3klein", "model": "auto"}
+  },
+  "scenes": [
+    {
+      "id": "S01",
+      "place": "@place:lab_night",
+      "outfit": {"minho": "@outfit:grey_work"},
+      "shots": [
+        {"id": "S01-01", "chars": ["minho", "jiwoo"],
+         "action": "minho and jiwoo enter the dark lab", "camera": "wide static",
+         "seconds": 4, "take": {"seed": 1000}},
+        {"id": "S01-02", "chars": ["minho"], "props": ["@prop:capsule"],
+         "start": "@shot:S01-01.last",
+         "action": "minho holds his head at the desk", "camera": "slow push-in",
+         "seconds": 5, "take": {"seed": 1234}}
+      ]
+    }
+  ]
+}
