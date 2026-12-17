@@ -7,8 +7,10 @@ import torch.nn as nn
 import comfy.sd
 import comfy.model_management as mm
 
-A, REQ, GB, BIG, NS = 4096, 8 << 20, 1 << 30, 1 << 20, 3
-RAM_KEEP_FREE = 6 * GB
+A, REQ, GB, BIG = 4096, 8 << 20, 1 << 30, 1 << 20
+import os
+RAM_KEEP_FREE = float(os.environ.get('STRATADISK_KEEP_FREE_GB', '6')) * GB
+NS = int(os.environ.get('STRATADISK_SLOTS', '4'))
 DT = {'I8': torch.int8, 'U8': torch.uint8, 'BF16': torch.bfloat16, 'F16': torch.float16,
       'F32': torch.float32, 'F8_E4M3': torch.float8_e4m3fn, 'F8_E5M2': torch.float8_e5m2}
 MAIN = re.compile(r'^model\.diffusion_model\.transformer_blocks\.\d+\.')
@@ -112,11 +114,11 @@ class DiskRing:
         self._reset_stats()
 
     def _reset_stats(self):
-        self.wait_s, self.ssd, self.ssd_n, self.calls, self.stale = 0.0, 0, 0, 0, 0
+        self.wait_s, self.ssd, self.ssd_n, self.calls, self.stale = 0.0, 0, 0, 0, 0; self.rw_s = self.rd_s = 0.0
 
     def _init_host(self):
         t0 = time.time()
-        slot = up(max(u['nbytes'] for u in self.units))
+        assert self.n % NS == 0, 'STRATADISK_SLOTS must divide %d' % self.n; slot = up(max(u['nbytes'] for u in self.units))
         avg = sum(u['nbytes'] for u in self.units) / self.n
         free = psutil.virtual_memory().available
         budget = min(self.ram_gb * GB, max(0, free - RAM_KEEP_FREE - NS * slot))
@@ -143,8 +145,8 @@ class DiskRing:
             threading.Thread(target=self._worker, daemon=True).start()
         self.host_ready = True
         print('[StrataDisk] host ready (%s): free RAM %.1f GB -> RAM-resident %d/%d blocks (%.2f GB) | SSD-streamed %d | %.1f s'
-              % ('SYNC debug' if self.sync else 'async', free / GB, len(self.res), self.n, self.res_gb,
-                 self.n - len(self.res), time.time() - t0))
+              % ('SYNC debug' if self.sync else 'async slots=%d' % NS, free / GB, len(self.res), self.n, self.res_gb,
+                 self.n - len(self.res), time.time() - t0), flush=True)
 
     def _worker(self):
         torch.cuda.set_device(self.dev)
@@ -162,7 +164,7 @@ class DiskRing:
                         st = k % NS
                         k += 1
                         self.stage_ev[st].synchronize()
-                        self.reader.read(u['offset'], u['nbytes'], self.stage[st])
+                        tr = time.perf_counter(); self.reader.read(u['offset'], u['nbytes'], self.stage[st]); self.rd_s += time.perf_counter() - tr
                         src = self.stage[st]
                         self.ssd += L
                         self.ssd_n += 1
@@ -193,9 +195,9 @@ class DiskRing:
             if self.has_end:
                 self.t_end.synchronize()
                 self.step += 1
-                print('[StrataDisk] step %d: blocks %.2f s | wait %.2f s | calls %d | ssd blocks %d (%.2f GB) | stale %d'
+                print('[StrataDisk] step %d: blocks %.2f s | wait %.2f s | calls %d | ssd blocks %d (%.2f GB) | stale %d | ready_wait %.2f s | ssd_read %.2f s'
                       % (self.step, self.t_start.elapsed_time(self.t_end) / 1000, self.wait_s,
-                         self.calls, self.ssd_n, self.ssd / GB, self.stale))
+                         self.calls, self.ssd_n, self.ssd / GB, self.stale, self.rw_s, self.rd_s), flush=True)
             self._reset_stats()
             self.t_start.record(cur)
         self.calls += 1
@@ -215,7 +217,7 @@ class DiskRing:
             torch.cuda.synchronize(self.dev)
         else:
             self.schedule(i)
-            self.ready[s].wait()
+            self.ready[s].wait(); self.rw_s += time.perf_counter() - t0
             if self.err:
                 e, self.err = self.err, None
                 self.loaded = [-1] * NS
@@ -239,7 +241,7 @@ class DiskRing:
             self.has_end = True
         if not self.sync:
             self.schedule((i + 1) % self.n)
-            self.schedule((i + 2) % self.n)
+            [self.schedule((i + d) % self.n) for d in range(2, NS)]
         return out
 
 class _Proxy(nn.Module):
