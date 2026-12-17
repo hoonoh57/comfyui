@@ -1,4 +1,4 @@
-"""StrataStudio M1 CLI: asset registry + VML compile (no generation). python studio\cli.py -h"""
+"""StrataStudio M1 CLI: asset registry + VML compile (no generation). python studio/cli.py -h"""
 import argparse
 import json
 import sys

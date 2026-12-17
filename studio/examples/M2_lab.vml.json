@@ -1,0 +1,21 @@
+{
+  "vml": 1,
+  "project": {
+    "id": "M2_lab",
+    "use": {"aspect": "9:16"},
+    "cast": ["@char:minho"],
+    "take": {"model": "auto", "seed": 1234}
+  },
+  "scenes": [
+    {
+      "id": "S01",
+      "place": "@place:lab_night",
+      "outfit": {"minho": "@outfit:grey_work"},
+      "shots": [
+        {"id": "S01-01", "chars": ["minho"],
+         "action": "minho sits at the lab desk and holds his head in both hands, frustrated",
+         "camera": "medium shot, eye level"}
+      ]
+    }
+  ]
+}
