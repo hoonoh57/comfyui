@@ -1,57 +1,79 @@
-# StrataStudio 앱 설계 (APP_PLAN.md) - 2026-12-17 확정
+# StrataStudio 앱 설계 (APP_PLAN.md) - 2026-12-17 개정 3 (레시피 + 에셋 레지스트리 + VML)
 
 ## 0. 세션 규칙 (최우선)
-- 새 세션은 이 문서의 0장과 7장(현재 단계)만 읽고 시작한다. 기술 세부는 SESSION_NEXT.md를 참고한다.
-- 한 세션에는 7장에 적힌 단계 하나만 진행한다. 끝나면 7장을 고쳐서 커밋한다.
+- 새 세션은 이 문서의 0장과 8장(현재 단계)을 읽고 시작한다. 일관성 구조는 VML_SPEC.md, 기술 세부는 SESSION_NEXT.md를 참고한다.
+- 한 세션에는 8장에 적힌 단계 하나만 진행한다. 끝나면 8장을 고쳐서 커밋한다.
 - 2장(하지 않는 것)에 있는 일이나 새 방향은 이 문서를 먼저 고친 뒤에만 시작한다.
 - 안내는 한 번에 한 단계씩 한다. 실측과 추정을 구분한다. 명령은 PowerShell로 한다.
+- 앞 단계의 출력을 확인한 뒤에만 다음 단계로 간다.
+- 파일은 UTF-8(BOM 없음)로 쓴다. PowerShell에서 확인할 때는 -Encoding UTF8로 읽는다(프로필에 기본값 등록함).
+- 문서 수정 스크립트는 부분 치환 대신 파일 전체를 새로 쓰고, 커밋 전에 변경 여부를 검사한다(2026-12-17 개정 3 커밋 누락 사고).
 
 ## 1. 목적
-- 앵커 이미지 생성과 수정, 키프레임 생성, 동영상 초안, 최종 업스케일을 하나의 화면과 하나의 API로 처리한다.
-- ComfyUI는 보이지 않는 엔진으로만 쓴다. 사용자(인간이나 에이전트)는 프롬프트만 보낸다.
-- 외부 LLM에 이미지를 요청하는 것과 같은 방식으로, 요청을 보내면 결과물이 돌아온다. 결과물은 CRUD가 가능하다.
+- 캐릭터 시트(인물, 복장, 장소, 소품, 화풍) 등록, 키프레임 생성, 동영상 초안, 최종 업스케일을 하나의 화면과 하나의 API로 처리한다.
+- ComfyUI는 보이지 않는 엔진으로만 쓴다. 사용자(인간이나 에이전트)는 VML(짧은 지시와 에셋 ID)만 보낸다.
+- 외부 LLM에 이미지를 요청하는 것과 같은 방식으로, 요청을 보내면 결과물이 돌아온다. 결과물과 에셋은 CRUD가 가능하다.
 - 작업 방식: 작은 크기로 빨리 여러 번 만든다 -> 내용(연결, 얼굴, 복장, 장소, 동작)이 맞는 것을 고른다 -> 고른 것만 그대로 최종 업스케일한다.
+- 일관성은 참조 이미지 n개를 받는 모델과 에셋 ID 구조로 보장한다(VML_SPEC.md).
+- 생성 방법과 모델은 하드코딩하지 않는다. 결과가 나쁘면 레시피나 모델을 바꿔 다시 생성할 수 있어야 하고, 작업이 멈추면 안 된다.
 
 ## 2. 하지 않는 것 (이 문서를 고치기 전까지)
 - StrataDisk 엔진(__init__.py, generic.py)과 검증된 워크플로 내부 수정
-- 2단계 refine, Sparse attention, 새 모델 시험
+- 2단계 refine, Sparse attention 같은 생성 기술 연구
 - 새 Python 패키지 설치. aiohttp(ComfyUI에 포함), sqlite3(표준)만 쓴다.
+- 앱 코드 안에 모델 파일 이름, 노드 id, 워크플로 내용을 적는 것 (모두 레시피에 둔다)
+- 에셋 ID 없이 긴 프롬프트로 인물, 복장, 장소를 묘사해서 일관성을 맞추는 것
 
 ## 3. 구조
-- 인간(웹 화면)과 에이전트(HTTP)가 같은 API를 쓴다 -> StrataStudio 앱(포트 8199) -> ComfyUI API(127.0.0.1:8188, 화면 숨김) -> StrataDisk
+- 인간(웹 화면)과 에이전트(HTTP)가 같은 API를 쓴다 -> StrataStudio 앱(포트 8199) -> VML 컴파일러 -> 레시피 실행기 -> ComfyUI API(127.0.0.1:8188, 화면 숨김) -> StrataDisk
 - 코드 위치: 저장소의 studio/ 폴더 (ComfyUI는 루트의 __init__.py만 불러오므로 영향 없음)
-- 데이터 위치: E:\video\studio_data\ (studio.db와 결과 파일)
-- 템플릿: studio/templates/*.json (ComfyUI "API 형식으로 내보내기") + studio/templates/map.json (바꿔 넣을 노드 id와 입력 이름)
+- 데이터 위치: E:\video\studio_data\ (studio.db, assets\, 결과 파일, 업로드 파일)
 
-## 4. 데이터 모델 (연결을 구조로 보장)
-- project: 이름, 고정 설정(인물, 복장, 장소, 화풍). 모든 생성 요청 앞에 자동으로 붙는다.
-- item: id, project, kind(anchor | keyframe | clip | final), parent_ids, prompt, seed, 설정, 파일 경로, status(queued | running | done | failed), selected, note, 생성 시각
-- 규칙: keyframe은 anchor를, clip은 selected keyframe을, final은 selected clip을 부모로 가져야 한다. 다시 생성할 때는 부모와 고정 설정을 그대로 물려받는다.
+## 4. 레시피 등록 구조 (생성 방법과 모델 선택)
+- 위치: studio/recipes/<kind>/<레시피 이름>/ 에 workflow_api.json + recipe.json
+- kind: sheet | keyframe | clip | final
+- recipe.json 항목: name, kind, status(verified | experimental), launcher(run_stratadisk.bat | run_stratadisk_hires.bat), max_refs, fields
+- fields: 바꿔 넣을 칸 목록. 각 칸은 {key, node_id, input, type, default}
+  - type: prompt | negative | seed | width | height | steps | image_ref | video_ref | model | choice | number | text
+  - model 칸의 선택지는 실행 시 ComfyUI /object_info에서 가져온다. 새 모델은 파일만 넣으면 선택지에 나타난다.
+  - image_ref 칸에는 VML 컴파일 결과의 참조 이미지가 순서대로 들어간다.
+- 업로드: 모든 kind에서 "직접 올리기"를 레시피처럼 고를 수 있다(실제 사진을 시트로, 외부 영상을 clip으로).
+- 등록 절차: ComfyUI에서 "API 형식으로 내보내기" -> studio/register.py가 칸을 자동으로 찾아 recipe.json 초안 작성 -> 사람이 확인. 앱 코드는 고치지 않는다.
 
-## 5. API (인간 화면과 에이전트 공통)
-- POST /api/items {project, kind, prompt, parent_ids, seed?, size?} -> {id, status}
-- GET /api/items?project=&kind= / GET /api/items/{id} / GET /api/items/{id}/file
-- PATCH /api/items/{id} {selected?, note?} / DELETE /api/items/{id}
-- POST /api/items/{id}/regenerate {prompt?, seed?} -> 새 item (원본은 남긴다)
-- POST /api/projects / GET /api/projects / PATCH /api/projects/{id}
+## 5. 데이터 모델
+- asset: VML_SPEC.md 2장 (전역 레지스트리, ID @<종류>:<이름>[@v<n>], 버전 불변, 프로젝트가 버전 lock)
+- project / scene / shot: VML 문서. 값은 project -> scene -> shot -> take 순서로 상속된다.
+- item(생성 결과): id, shot, kind, recipe(또는 upload), compiled(참조 목록, 최종 프롬프트, params), seed, 파일 경로, status(queued | running | done | failed), error, selected, note, 생성 시각
+- 다시 생성: 같은 shot의 VML을 다시 컴파일하고, take(레시피, 모델, 시드)만 바꾼다. 원본 item은 남긴다.
+- 실패: status failed와 error를 남기고, 다른 레시피로 바로 다시 생성할 수 있다.
+- 승격: item(키프레임, 영상 프레임)을 에셋으로 승격해서 어느 작업에서든 참조한다.
 
-## 6. 단계와 완료 기준
+## 6. API (인간 화면과 에이전트 공통)
+- 에셋: POST /api/assets (이미지 + kind + name + canon) / GET /api/assets?kind= / GET /api/assets/{id} / POST /api/assets/{id}/versions / DELETE (사용 중이면 거부)
+- VML: PUT /api/projects/{id}/vml / POST /api/compile {project, shot, take?} -> 컴파일 결과(생성 없음)
+- 생성: POST /api/shots/{id}/takes {recipe?, model?, seed?} -> item / GET /api/items?shot= / GET /api/items/{id}/file
+- 결과: PATCH /api/items/{id} {selected?, note?} / DELETE /api/items/{id} / POST /api/items/{id}/promote {kind, name}
+- 레시피: GET /api/recipes?kind= (칸 정보, max_refs, 모델 선택지 포함)
+
+## 7. 단계와 완료 기준 (개정 3)
 | 단계 | 내용 | 완료 기준 |
 |---|---|---|
-| M0 | 이 문서 + 워크플로 4개(anchor, keyframe, clip, upscale)를 API 형식으로 저장 | studio/templates에 4개 + map.json |
-| M1 | 앱 최소판: 프롬프트로 anchor 1장 생성 | PowerShell 요청 1번으로 이미지 파일이 나옴 |
-| M2 | CRUD + 웹 화면(목록, 보기, 삭제, 다시 생성, 고르기) | 브라우저에서 전부 됨 |
-| M3 | keyframe, clip 연결 | anchor -> keyframe -> clip이 화면에서 이어짐 |
-| M4 | 최종 업스케일: 16:9, 9:16, 1K~4K 표준 크기 기본, 필요시 사용자 크기 | 고른 clip이 한 번에 최종 파일이 됨 |
-| M5 | 에이전트용 API 문서 정리 | 에이전트가 문서만 보고 전체 과정 수행 |
+| M0 | 설계 고정 (APP_PLAN 개정 3, VML_SPEC 초안 1) | 두 문서 커밋 |
+| M1 | 에셋 레지스트리 + VML 컴파일러 (생성 없음) | 예제 VML이 참조 목록과 이름표 프롬프트로 컴파일됨, 없는 ID는 오류 |
+| M2 | 모델 선정 시험: 같은 에셋으로 Qwen 2.1, FLUX 3 Klein 비교. MSR은 StrataDisk LoRA 문제 검토 | 키프레임 기본 레시피 결정, 결과 기록 |
+| M3 | 키프레임 생성 연결 (컴파일 -> ComfyUI 실행 -> item 저장 -> 에셋 승격) | shot 1개의 키프레임이 VML로 생성됨 |
+| M4 | 영상 생성 연결 (키프레임을 가이드로) | shot 1개의 초안 영상 |
+| M5 | 최종 업스케일 (16:9, 9:16, 1K~4K 기본, 사용자 크기 가능) | 고른 clip이 한 번에 최종 파일이 됨 |
+| M6 | 웹 화면 CRUD (에셋, VML, 결과) | 브라우저에서 전부 됨 |
+| M7 | 에이전트용 API 문서 | 에이전트가 문서만 보고 전체 과정 수행 |
 
-## 7. 현재 단계
-- M0 진행 중: 설계 문서 커밋 완료. 다음은 워크플로 4개를 API 형식으로 내보내기.
-- 보류: upscale_size.py(크기 맞춤 노드 초안, 커밋 안 함, 실행 검증 안 함) -> M4에서 쓸지 결정
+## 8. 현재 단계
+- M0 완료 (VML_SPEC 4406c91, APP_PLAN 개정 3). 다음은 M1: 에셋 레지스트리와 VML 컴파일러. 생성 없는 순수 Python이라 장중에도 진행 가능.
+- 보류: upscale_size.py(커밋 안 함, 실행 검증 안 함) -> M5에서 결정. 워크플로 API 내보내기 -> M2/M3에서 레시피 등록 시 진행.
 
-## 8. 기존 자산과 실측 (상세는 SESSION_NEXT.md)
-- anchor/keyframe: workflows/anchor_faceswap_qwen21.json, 장당 약 70-75초 (7장)
-- clip: LTX Director 워크플로, 256x320 초안 1회차 103초, 시드만 바꾼 2회차 51초 (9-2)
+## 9. 기존 자산과 실측 (상세는 SESSION_NEXT.md)
+- 이미지: workflows/anchor_faceswap_qwen21.json (Qwen Image 2.1, 참조 2장), 장당 약 70-75초 (HANDOFF.md)
+- clip: LTX Director 워크플로(가이드 키프레임), 256x320 초안 1회차 103초, 시드만 바꾼 2회차 51초 (SESSION_NEXT 9-2)
 - final: utility_relayvsr_video_x4_upscale, 영상 1초당 약 25초, 첫 실행 약 114초 추가 (11-6, 928x1376 입력)
 - 실행: run_stratadisk.bat(저·중해상도), run_stratadisk_hires.bat(1024x768 이상), --disable-comfy-compiler --use-sage-attention
 - 장중(15:30 전)에는 자동매매 때문에 RAM 여유가 1.7-3.4GB까지 떨어진다. 무거운 생성은 장 마감 후에 한다.
