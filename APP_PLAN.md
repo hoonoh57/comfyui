@@ -70,39 +70,67 @@
 | M7 | 에이전트용 API 문서 | 에이전트가 문서만 보고 전체 과정 수행 |
 
 ## 8. 현재 단계
-- M1 완료 (코드 커밋 65beb1b, push 완료). studio/registry.py(에셋 레지스트리, sqlite3), studio/vml.py(상속과 컴파일러), studio/recipes.py(recipe.json 읽기), studio/cli.py, 예제 studio/examples/P01_lab.vml.json. 자체 시험 studio/test_m1.py 29개 통과(실측). 예제 S01-02가 참조 6개(start > char > outfit > place > prop > style, lock된 v1)와 이름표 프롬프트로 컴파일되고, 없는 ID(@prop:nothing)는 오류로 멈춘다.
-- 다음은 M2: 모델 선정 시험(같은 에셋으로 Qwen 2.1, FLUX 3 Klein 비교). 무거운 생성이므로 장 마감(15:30) 뒤에 한다. 시작 전에 8-4의 결정을 VML_SPEC 초안 2로 반영해서 커밋한다.
+- M2 완료 (2026-12-17 밤, ComfyUI 화면에서 시험만 함. 저장소 코드 변경 없음). 키프레임 기본 레시피는 keyframe_qwen21(Qwen Image 2.1, 참조 2장 = 얼굴 1장 + 시트 1장, refine_prompt=false, 1024, 25스텝)로 정했다. keyframe_flux3klein(FLUX 3 Klein)은 대체 레시피로 둔다. 근거와 성공 프롬프트는 8-5.
+- 다음은 M3: 키프레임 생성 연결. 시작 전에 할 일: (1) anchor_faceswap_qwen21과 flux3_klein_int8_mi2i를 API 형식으로 내보내 레시피로 등록한다. (2) 컴파일러가 8-5의 역할 문장을 refs와 에셋 canon으로 자동 작성하게 한다. (3) 시험 에셋의 canon을 자세한 설명으로 바꿔 새 버전으로 등록하고, 장비는 별도 prop 에셋으로 등록한다. 무거운 생성은 장 마감(15:30) 뒤에 한다.
+- 지금까지 커밋: M1 코드 65beb1b, VML_SPEC 초안 2 53464f4, M2 준비(M2_lab 예제, cli.py 경고 수정) 6045939.
 - CLI: E:\video\comfyui\python_embeded\python.exe studio\cli.py -h (데이터 폴더 기본값 E:\video\studio_data, --data나 STUDIO_DATA로 변경). 시험: python studio\test_m1.py (임시 폴더만 씀)
 
 ### 8-1. 세션 시작 절차
 1. 저장소 폴더(E:\video\comfyui\ComfyUI\custom_nodes\ComfyUI-StrataDisk)에서 `git status --short`와 `git log -1 --oneline`을 실행한다.
-2. 결과가 8-2 기록과 같은지 확인한다. 다르면 M2를 시작하기 전에 차이의 원인부터 확인한다.
+2. 결과가 8-2 기록과 같은지 확인한다. 다르면 다음 단계를 시작하기 전에 차이의 원인부터 확인한다.
 3. 문서는 GitHub raw 주소가 아니라 로컬 파일(또는 커밋 해시가 들어간 주소)로 읽는다. raw main 주소는 옛 내용을 줄 수 있다(2026-12-17 M1 세션에서 옛 APP_PLAN을 읽고 덮어쓸 뻔한 사고, 추정 원인: 캐시).
 
 ### 8-2. 커밋하지 않은 로컬 상태
-- 기록 시각: 2026-12-17 M1 세션 종료, 기준: M1 코드 커밋 65beb1b 다음의 APP_PLAN 커밋
+- 기록 시각: 2026-12-17 M2 세션 종료, 기준: 6045939 다음의 APP_PLAN 커밋
 - git status --short 결과:
   - `?? SESSION_NEXT.md.bak_20261217_191235`
   - `?? SESSION_NEXT.md.bak_20261217_193922`
-- upscale_size.py 없음 (스크립트 실행 안 함).
-- __init__.py에 upscale_size 등록 없음.
-- 처리 결정은 M5에서 한다. 채택하면 실행 검증 후 커밋하고, 버리면 `git checkout -- __init__.py; Remove-Item upscale_size.py`
 - *.bak_* 파일은 문서 수정 스크립트가 만든 백업이다. 커밋 대상이 아니며 지워도 된다.
+- upscale_size.py 없음, __init__.py에 upscale_size 등록 없음. 처리 결정은 M5에서 한다.
+- 저장소 밖 데이터(M2 시험용):
+  - E:\video\studio_data: 에셋 3개(@char:minho@v1, @outfit:grey_work@v1, @place:lab_night@v1, 태그 m2), 프로젝트 M2_lab 저장과 lock.
+  - E:\video\comfyui\ComfyUI\input\m2\: qwen_ref1.png(얼굴), qwen_ref2.png(시트 2534x1024, 왼쪽 복장, 오른쪽 장소), flux_ref1~3.png, 프롬프트와 compiled json. 만든 스크립트 m2_prep.py는 저장소에 없다(임시).
+  - E:\video\ai_models: FLUX 3 Klein 파일 4개(flux3-image-klein-int8-convrot, qwen3vl_4b_int8_convrot, qwen3.5_9b_flux3_prompt_upsampler_w4a8, flux2-vae). Hugging Face 라이선스 동의 후 토큰으로 받음.
+  - E:\video\comfyui\ComfyUI\user\default\workflows\flux3_klein_int8_mi2i.json (공식 다중 참조 워크플로, LoadImage 4칸).
+  - ComfyUI 화면에서 고친 anchor_faceswap_qwen21(이미지 로드 추가, 프롬프트 변경)은 저장하지 않았다(추정). 레시피는 저장소의 workflows/anchor_faceswap_qwen21.json에서 만든다.
 - Write-Utf8 함수는 PowerShell 창마다 다시 정의해야 한다(창을 바꾸면 "인식되지 않습니다" 오류).
 
 ### 8-3. 보류 사항
-- upscale_size.py 채택 여부 -> M5에서 결정 (8-2 참고)
-- 워크플로 API 내보내기 -> M2/M3에서 레시피를 등록할 때 진행
-- VML_SPEC 6장의 모델 후보는 조사만 했고 로컬 검증은 하지 않았다 -> M2
-- 8-4의 결정을 VML_SPEC 초안 2에 반영 -> M2 시작 전
+- upscale_size.py 채택 여부 -> M5에서 결정
+- 워크플로 API 내보내기와 레시피 등록 -> M3
+- VML_SPEC 6장에 M2 결과 반영(Qwen 2.1, FLUX 3 Klein만 로컬 검증, 나머지 후보는 미검증) -> M3 시작 전
+- anchor_faceswap_qwen21의 refine_prompt=true는 쓰지 않는다. 원래 확장 모델(Qwen 3.5)이 없어서 gemma4-12b(LTX용 텍스트 인코더, 14.6GB)가 잡혀 있었고, 4096토큰 생성에 40분 넘게 걸렸다(499/4096에서 중단, 실측). 레시피에서 false로 고정한다.
+- Qwen 참조 3장 이상은 느리다(134.65초, KVCacheModel 줄 없음, 실측). 큰 그림(2752x1536)을 줄이면 나아지는지 미확인.
+- M2 마지막 네 번 실행의 시간은 확인하지 못했다(콘솔의 같은 55.74초 줄을 다시 붙임). 참조 2장이라 약 55초로 추정.
+- MSR(StrataDisk LoRA 문제) 검토는 하지 않았다.
 
-### 8-4. M1에서 정한 것 (VML_SPEC에 아직 반영 안 함)
+### 8-4. M1에서 정한 것 (VML_SPEC 초안 2에 반영함, 53464f4)
 - VML은 JSON으로 적는다(YAML 패키지를 쓰지 않으므로). use 안의 값은 그 단계에 직접 적은 값과 같다. 목록 교체는 {"=": [...]}, null은 상속을 끊는다.
 - @shot:<id>.last|first는 예약 참조다. 컴파일 때는 그 shot이 문서에 있는지만 검사하고, 파일은 M3/M4 실행 때 채운다.
 - max_refs를 넘으면 컴파일러는 시트 계획(마지막 슬롯의 sheet 목록)과 경고만 출력하고, 실제 합성은 실행기(M3)가 한다.
 - 등록 안 된 레시피는 경고만 하고 max_refs 제한 없이 컴파일한다.
 - lock은 studio.db의 project_lock에 둔다. 다시 lock해도 버전을 올리지 않는다. 버전 없이 쓰고 lock도 없으면 최신을 쓰고 경고한다. lock된 버전은 삭제할 수 없고, 삭제한 버전 번호는 다시 쓰지 않는다.
 - 에셋 이름 규칙: [a-z0-9][a-z0-9_-]*
+
+### 8-5. M2 결과 (2026-12-17, 같은 에셋, M2_lab S01-01: minho, 회색 작업복, 실험실, 머리 감싸고 좌절)
+| 방식 | 전체 시간 | 샘플링 | 결과 |
+|---|---|---|---|
+| FLUX 3 Klein, 참조 3장, 1248x1680, 16스텝 | 201.56초 | 49초 | 얼굴, 복장, 동작 유지. 확장 모델이 자세한 문장을 자동으로 씀. 배경은 그림 2와 3이 섞임, 소품이 새어 들어옴 |
+| Qwen 2.1, 참조 2장(얼굴 + 작업복 여성 그림), 짧은 프롬프트 | 49.83~67.30초 | 24초 | 두 사람, 얼굴이 빨갛게 됨(역할 문장 없음) |
+| Qwen 2.1, 참조 2장, "One man only"와 역할 문장 | 53.82~53.89초 | 24초 | 한 사람, 옷과 배경 따름. 장갑, 시계, 모니터가 새어 들어옴 |
+| Qwen 2.1, 참조 3장(칸마다 한 장) | 134.65초 | 102초 | 깨끗하지만 배경이 약하고 느림 |
+| Qwen 2.1, 참조 2장(얼굴 + 시트), 짧은 역할 문장 | 55.74초 | 24초 | 세 칸 콜라주, 세 사람 |
+| 시트 + 콜라주 금지 | 미확인 | - | 한 장, 한 사람. 옷과 배경이 밋밋함 |
+| 시트 + 자세한 설명 | 미확인 | - | 옷과 배경이 살아남. 장비가 사라짐("no wafer" 금지 문장 때문) |
+| 시트 + 장비 이름 지정 | 미확인 | - | 장비 들어옴. 배경을 왼쪽 그림에서 가져옴 |
+| 시트 + 칸별 역할(최종) | 미확인(약 55초 추정) | - | 성공(사용자 판정 perfect): 얼굴 minho, 작업복, 책상 위 깨진 웨이퍼/빨간 시계/FAILURE 모니터, 배경은 시트 오른쪽 실험실 |
+- 기본 레시피 결정: keyframe_qwen21, 참조 2장(얼굴 + 시트). FLUX보다 약 3.6배 빠르고, 역할 문장이 있으면 품질이 충분하다. 시트 방식이면 KVCacheModel을 써서 샘플링 24초(실측).
+- Qwen은 역할 문장이 결과를 정한다. 필요한 문장: (1) 한 장짜리 사진, image 1의 사람 한 명, 콜라주와 칸 나눔 금지 (2) 시트는 참고용, 모양을 따라 하지 말고 시트 속 사람을 그리지 말 것 (3) 칸마다 가져올 것만 이름을 대어 나열 (4) 배경은 한 칸에서만 가져오고 다른 칸 배경은 쓰지 말 것 (5) 끝에 "Only one person in the entire image." 다시 적기.
+- 금지 문장은 넓게 먹는다("not the objects she holds", "no wafer"가 장비까지 지움). 금지는 좁게, 필요한 것은 이름으로 적는다. 장갑 같은 몸 일부는 새어 들어오므로 "Bare hands, no gloves"를 따로 적는다.
+- 자세한 canon이 있어야 옷과 배경이 산다. "grey work jacket" 한 줄로는 부족하다.
+- 장소 그림에 사람이 있어도 "take only the room, not the man in it"으로 막힌다. 장소 에셋에 사람이 있어도 된다.
+- 설계 반영(M3): 컴파일러가 refs, 시트 칸 위치(LEFT/RIGHT), 에셋 canon으로 위 역할 문장을 자동 작성하고 compiled에 남긴다. 장면에 필요한 물건은 복장 그림에서 빌리지 않고 별도 prop 에셋으로 둔다. 이 문장은 에셋 ID에서 만들어지므로 2장의 금지 항목(ID 없이 긴 프롬프트)과 충돌하지 않는다.
+- 성공 프롬프트(최종, image 1 = qwen_ref1.png, image 2 = qwen_ref2.png): A single photograph showing exactly one person: the man from image 1, an East Asian man in his 30s. Not a collage, no split panels, no borders. Keep his exact facial identity from image 1: warm light skin, dark brown eyes, straight brows, defined jawline, short neat black hair. Image 2 is a reference sheet with two parts; do not reproduce its layout and do not draw any person from image 2. From the LEFT part of image 2 take only two things: the grey work jacket (structured seams, dark zipper trim, white inner collar, pen in the chest pocket) and the test equipment on the desk (an iridescent silicon wafer cracked into fractured pieces, a compact device with a red digital clock display, a small diagnostic monitor showing a red FAILURE message). Do not use the background of the left part. The background behind him must be copied from the RIGHT part of image 2: the same laboratory room that stands behind the man in the right part, with the same layout, depth, ceiling lights, equipment and colors. Take only the room from the right part, not the man in it and not the glowing wafer he holds. He sits alone at a metal desk in that room, with the equipment from the left part on the desk in front of him. Both hands press against the sides of his head, fingers in his hair, elbows on the desk, tense furrowed brow, face fully visible and near-frontal. Bare hands, no gloves. Medium shot, eye level, the desk and equipment clearly visible in the lower part of the frame. Only one person in the entire image.
 
 ## 9. 기존 자산과 실측 (상세는 SESSION_NEXT.md)
 - 이미지: workflows/anchor_faceswap_qwen21.json (Qwen Image 2.1, 참조 2장), 장당 약 70-75초 (HANDOFF.md)
