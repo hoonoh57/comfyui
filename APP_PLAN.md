@@ -75,17 +75,19 @@
 
 ## 8. 현재 단계
 - M3 진행 중 (2026-12-18). 개정 4로 실험 모드 방향을 정했다(8-6): 자동 컴파일은 초안이고, 사람이 참조 에셋(최대 10장)과 프롬프트를 고쳐 최적을 찾고, 검증된 방법을 박제한다. 개정 5로 Pillow 사용(시트 합성)과 recipe sheet 항목을 추가했다.
-- M3에서 끝난 것(생성 없음, 시험은 모두 임시 폴더):
+- M3에서 끝난 것(코드 시험은 모두 임시 폴더):
   - keyframe_qwen21 레시피 등록(API 내보내기, refine_prompt false 고정, 칸 12개 검사 통과)과 컴파일러 roles_v1 역할 문장. 커밋 2ce0d5e.
   - 실험 모드 컴파일: take.refs(수동, 최대 max_refs_limit 10, 수동 sheet), take.prompt / prompt_file / prompt_append, compiled에 refs_source, prompt_source, auto_prompt. CLI compile에 --take-file, --prompt-file, --prompt-append, --out. recipe에 max_refs_limit 10, ref_slots(미확인). test_m1 29개, test_m3 29개 통과(실측). 커밋 7f781a1.
   - 실제 에셋 v2(canon을 8-5 설명으로), @prop:test_kit, 예제 M3_lab(studio/examples/). 수동 refs + prompt_file로 M2 배치(얼굴 + 시트 LEFT 복장 / RIGHT 장소)와 8-5 성공 프롬프트가 그대로 컴파일됨(실측). 커밋 020a35b.
   - 실행기(studio/executor.py): recipe sheet 규칙으로 시트 합성, API 워크플로 조립(fields, ref_slots), ComfyUI 클라이언트(urllib: 업로드, /prompt, /history, /view), item 테이블(studio.db). CLI run(--dry-run DIR), items, item-note. test_exec 16개 통과. 실제 dry run에서 M3_lab 수동 입력 그림 2장이 M2 qwen_ref1.png, qwen_ref2.png와 픽셀까지 같고, 프롬프트는 성공 프롬프트, seed 787881902339618, steps 25(실측). 커밋 563fd67.
   - ComfyUI 연결 확인(생성 없음, 2026-12-18 오전): workflow 노드 class 16개 모두 등록, 업로드 응답 'studio/<이름>' 확인, TextEncodeQwenImage21 images는 COMFY_AUTOGROW_V3, image_1~image_16(실측).
-- M3 남은 순서: (1) 장 마감(15:30) 뒤 첫 생성: 수동(M2 배치 + 성공 프롬프트) 1장, 아래 "첫 생성" 명령. 실행 상자는 RAM 여유 6GB 미만이면 멈춘다(2026-12-18 09:45 실행 때 1.5GB로 멈춤, 생성 없음). (2) 그림 판정을 item-note로 기록, 자동(3칸 시트)과 비교, 시간 실측 (3) ref_slots 실제 동작 확인(수동 refs 3장 이상) (4) 승격 (5) VML_SPEC 5장(실험 모드), 6장(M2 결과) 반영. 무거운 생성은 장 마감(15:30) 뒤에 한다.
-- 지금까지 커밋: M1 코드 65beb1b, VML_SPEC 초안 2 53464f4, M2 준비 6045939, M2 결과 5fc250c, M3 1부 2ce0d5e, 개정 4 84b23e6, M3 2부(실험 모드 컴파일) 7f781a1, M3 예제 020a35b, 개정 5 c90ae91, M3 3부(실행기) 563fd67, 중간 기록(이 커밋, push함).
+  - 첫 실제 생성(2026-12-18 10:21, 장중 시험, 사용자 결정): item 1, 수동(M2 배치 + 성공 프롬프트), seed 787881902339618, done, 실행기 116.79초(ComfyUI 114.04초), 896x1184(실측). 사용자 판정 5/5 통과: 한 사람, minho 얼굴, 회색 작업복, 실험실 배경, 콜라주/테두리/시트 속 사람 없음. 장비 3개(깨진 웨이퍼, 빨간 시계, FAILURE 모니터)는 시트에 넣지 않고 프롬프트 이름만으로 들어옴. item-note 기록, selected 1. 결과 PNG 안의 워크플로에서 seed, steps 25, 성공 프롬프트 전달을 확인했다(실측). refine(gemma4) 로더는 실행되지 않았다(ComfyUI 로그 실측). 컴파일 -> 실행기 -> ComfyUI -> /history -> item 저장 전체 경로가 처음으로 실제 동작했다.
+  - 재현성 시험(item 2): ComfyUI output의 Qwen_image_2.1_00019.png(성공 프롬프트, PNG 안 seed 786837016766766, M2 성공 그림으로 추정)와 같은 seed로 생성. ComfyUI 78.34초. 00019와 평균 차이 3.479, 최대 247, exact False(실측). 입력 그림, 프롬프트, seed가 같으므로 남은 차이는 GPU 계산 비결정성으로 추정. 에셋 ID + VML만으로 M2 결과를 거의 그대로 재현했다. item 1이 M2와 달랐던 원인은 seed였다(8-3).
+- M3 남은 순서: (1) 자동(3칸 시트, auto 프롬프트) 1장 생성해서 item 1과 비교, item-note 기록 (2) ref_slots 실제 동작 확인(수동 refs 3장 이상, 시간 실측) (3) 승격 (4) VML_SPEC 5장(실험 모드), 6장(M2 결과) 반영. 생성 시험은 장중에도 1장씩 해도 된다(9장, 2026-12-18 사용자 결정). 생성 상자는 RAM 여유 1.0GB 미만이면 멈춘다(8-3).
+- 지금까지 커밋: M1 코드 65beb1b, VML_SPEC 초안 2 53464f4, M2 준비 6045939, M2 결과 5fc250c, M3 1부 2ce0d5e, 개정 4 84b23e6, M3 2부(실험 모드 컴파일) 7f781a1, M3 예제 020a35b, 개정 5 c90ae91, M3 3부(실행기) 563fd67, 중간 기록 59ab8dc, 첫 생성 기록(이 커밋, push함).
 - CLI: E:\video\comfyui\python_embeded\python.exe studio\cli.py -h (데이터 폴더 기본값 E:\video\studio_data, --data나 STUDIO_DATA로 변경). 시험: python studio\test_m1.py, python studio\test_m3.py, python studio\test_exec.py (임시 폴더만 씀)
 - 수동 컴파일 예: studio\cli.py compile M3_lab S01-01 --take-file studio\examples\M3_lab_take_m2.json --prompt-file studio\examples\M3_lab_S01-01.prompt.txt --out E:\video\studio_data\m3\compiled_manual.json
-- 첫 생성: studio\cli.py run M3_lab S01-01 --take-file studio\examples\M3_lab_take_m2.json --prompt-file studio\examples\M3_lab_S01-01.prompt.txt (결과 E:\video\studio_data\items\M3_lab\S01-01\<item id>.png, 목록 studio\cli.py items --shot S01-01, 판정 studio\cli.py item-note <id> --note "..." --selected 1)
+- 생성 예: studio\cli.py run M3_lab S01-01 --take-file studio\examples\M3_lab_take_m2.json --prompt-file studio\examples\M3_lab_S01-01.prompt.txt (결과 E:\video\studio_data\items\M3_lab\S01-01\<item id>.png, 목록 studio\cli.py items --shot S01-01, 판정 studio\cli.py item-note <id> --note "..." --selected 1). M2 성공 seed로 만들려면 --take-file E:\video\studio_data\m3\take_m2_seed19.json(저장소 밖, seed 786837016766766).
 
 ### 8-1. 세션 시작 절차
 1. 저장소 폴더(E:\video\comfyui\ComfyUI\custom_nodes\ComfyUI-StrataDisk)에서 `git status --short`와 `git log -1 --oneline`을 실행한다.
@@ -93,7 +95,7 @@
 3. 문서는 GitHub raw 주소가 아니라 로컬 파일(또는 커밋 해시가 들어간 주소)로 읽는다. raw main 주소는 옛 내용을 줄 수 있다(2026-12-17 M1 세션에서 옛 APP_PLAN을 읽고 덮어쓸 뻔한 사고, 추정 원인: 캐시).
 
 ### 8-2. 커밋하지 않은 로컬 상태
-- 기록 시각: 2026-12-18 오전 M3 세션 중(중간 기록), 기준: 563fd67 다음의 APP_PLAN 커밋. 이 커밋 뒤에 push했다.
+- 기록 시각: 2026-12-18 M3 세션 중(첫 생성 기록), 기준: 59ab8dc 다음의 APP_PLAN 커밋. 이 커밋 뒤에 push했다.
 - git status --short 결과:
   - `?? SESSION_NEXT.md.bak_20261217_191235`
   - `?? SESSION_NEXT.md.bak_20261217_193922`
@@ -102,8 +104,9 @@
 - keyframe_qwen21/workflow_api.json은 저장소의 workflows/anchor_faceswap_qwen21.json이 아니라, M2에서 고친 화면 버전(이미지 로드 3개 중 2개 연결, 성공 프롬프트 포함)을 API 형식으로 내보낸 것이다(2026-12-18, 원본 C:\Users\haoru\Downloads\keyframe_qwen21_api.json, 8831 bytes). 화면 버전 자체는 저장하지 않았다.
 - 저장소 밖 데이터:
   - E:\video\studio_data 에셋: v1 3개(@char:minho@v1, @outfit:grey_work@v1, @place:lab_night@v1, 태그 m2, canon 짧음), v2 3개(같은 그림, canon을 8-5 설명으로 자세히, 2026-12-18), @prop:test_kit@v1(복장 v2와 같은 사진, canon은 장비만, 태그 m3).
-  - E:\video\studio_data 프로젝트: M2_lab(v1 3개 lock), M3_lab(v2 3개 + @prop:test_kit@v1 lock). studio.db에 item 테이블이 생겼다(실행기, 아직 0건). 컴파일 결과 E:\video\studio_data\m3\compiled_auto.json, compiled_manual.json. dry run 결과 E:\video\studio_data\m3\dry_manual\(입력 그림 2장, workflow_api.json, compiled.json).
-  - E:\video\comfyui\ComfyUI\input\studio\studio_ping.png: 업로드 시험용 8x8 그림, 지워도 된다. 실행기는 생성 때 같은 폴더에 sha 이름으로 참조 그림을 올린다.
+  - E:\video\studio_data 프로젝트: M2_lab(v1 3개 lock), M3_lab(v2 3개 + @prop:test_kit@v1 lock). studio.db item 2건: item 1(수동 첫 생성, selected, 판정 노트), item 2(재현성 시험, seed 786837016766766, 노트). 결과 그림 E:\video\studio_data\items\M3_lab\S01-01\1.png, 2.png. 컴파일 결과 E:\video\studio_data\m3\compiled_auto.json, compiled_manual.json. dry run 결과 E:\video\studio_data\m3\dry_manual\(입력 그림 2장, workflow_api.json, compiled.json). seed를 바꾼 take E:\video\studio_data\m3\take_m2_seed19.json.
+  - E:\video\comfyui\ComfyUI\input\studio\: studio_ping.png(업로드 시험용 8x8 그림, 지워도 된다)와 실행기가 생성 때 올린 참조 그림(sha 이름).
+  - E:\video\comfyui\ComfyUI\output\Qwen_image_2.1_00019.png: M2 성공 그림으로 추정(성공 프롬프트, seed 786837016766766, PNG 안 워크플로 실측). 재현 비교 기준이므로 지우지 않는다. 같은 폴더의 00011, 00013, 00014, 00018은 다른 프롬프트로 만든 M2 시험 그림이다.
   - E:\video\comfyui\ComfyUI\input\m2\: qwen_ref1.png(얼굴), qwen_ref2.png(시트 2534x1024, 왼쪽 복장, 오른쪽 장소, 합성 규칙은 8-6 실측), flux_ref1~3.png, 프롬프트와 compiled json. 만든 스크립트 m2_prep.py는 저장소에 없다(임시).
   - E:\video\ai_models: FLUX 3 Klein 파일 4개(flux3-image-klein-int8-convrot, qwen3vl_4b_int8_convrot, qwen3.5_9b_flux3_prompt_upsampler_w4a8, flux2-vae). Hugging Face 라이선스 동의 후 토큰으로 받음.
   - E:\video\comfyui\ComfyUI\user\default\workflows\flux3_klein_int8_mi2i.json (공식 다중 참조 워크플로, LoadImage 4칸).
@@ -119,8 +122,9 @@
 - Qwen 참조 3장 이상은 느리다(134.65초, KVCacheModel 줄 없음, 실측). 큰 그림(2752x1536)을 줄이면 나아지는지 미확인. 실험 모드에서 10장까지 쓸 때 시간을 실측해서 기록한다.
 - ref_slots: 입력 이름 규칙 images.image_{n}은 맞다(/object_info에서 COMFY_AUTOGROW_V3, image_1~image_16, 실측). 3번째 이후 참조가 생성에 실제로 반영되는지는 미확인. 엔진 한도는 16칸이지만 max_refs_limit은 10으로 둔다(사용자 결정 10장, 늘릴지는 실험 뒤).
 - TextEncodeQwenImage21의 resolution(기본 1024): 참조 그림은 각각 약 resolution x resolution 픽셀로 줄어든다(tooltip, 실측). 시트(2534x1024)도 줄어든 크기로 들어간다. M2와 같은 조건이다.
-- RAM: 2026-12-18 장중 RAM 여유 1.3~1.5GB(실측), 9장의 장중 범위(1.7~3.4GB)보다 낮았다. 생성 상자의 6GB 기준은 추정값이며, 장 마감 뒤 실측해서 조정한다.
-- workflow_api.json의 seed 787881902339618은 M2 마지막 실행 뒤 화면에 남은 값이라 성공 그림의 seed가 아닐 수 있다(추정). 재현 판정은 그림 내용(8-5 성공 기준)으로 한다.
+- RAM: 2026-12-18 장중, ComfyUI가 생성 없이 떠 있을 때 RAM 여유 1.3~1.5GB(system_stats 실측). ComfyUI를 끄면 여유 11.8GB, 사용 19.8/31.6GB(작업 관리자 실측). 두 값의 차이(약 10GB)를 ComfyUI 대기 사용량으로 봤으나, 그 뒤 작업 관리자 화면(사용 중 20.8GB, 사용 가능 10.9GB, 캐시됨 10.5GB, 실측)으로 보면 대부분 다른 프로그램이 쓸 수 있는 캐시일 수 있다(추정, 같은 순간에 system_stats와 Windows 사용 가능 값을 재측정해야 한다). 6GB 기준은 ComfyUI가 떠 있으면 통과할 수 없어 1.0GB로 낮췄다(추정값). item 1 생성 뒤 RAM 여유 2.7GB, VRAM 4GB(실측). 생성 전 값과 생성 중 장중 앱 영향은 아직 기록하지 못했다 -> 다음 생성 때 기록하고 기준을 정한다.
+- seed: workflow_api.json(레시피 기본값)의 787881902339618은 M2 성공 그림의 seed가 아니었다. 성공 그림으로 보이는 00019의 PNG 안 seed는 786837016766766이다(실측). 원인은 ComfyUI 화면 seed 칸의 "생성 후 무작위" 설정으로 내보내기 때 다음 seed가 들어간 것으로 추정. 레시피 기본 seed는 바꾸지 않았다(take에서 지정). 바꿀지는 박제 때 정한다.
+- 샘플링 속도: item 1, 2 모두 25스텝 1분 12초(2.88~2.90s/it, 실측)였다. 8-5의 M2 시트 방식 샘플링 24초(KVCacheModel)보다 약 3배 느리다. 원인 미확인(실행 배치 파일, KVCacheModel 사용 여부, 장중 RAM 부족 등 후보, 추정). 두 번째 생성 전체 78.34초가 첫 생성 114.04초보다 빠른 것은 모델이 이미 올라와 있어서로 추정.
 - M2 마지막 네 번 실행의 시간은 확인하지 못했다(콘솔의 같은 55.74초 줄을 다시 붙임). 참조 2장이라 약 55초로 추정.
 - MSR(StrataDisk LoRA 문제) 검토는 하지 않았다.
 
@@ -167,4 +171,4 @@
 - clip: LTX Director 워크플로(가이드 키프레임), 256x320 초안 1회차 103초, 시드만 바꾼 2회차 51초 (SESSION_NEXT 9-2)
 - final: utility_relayvsr_video_x4_upscale, 영상 1초당 약 25초, 첫 실행 약 114초 추가 (11-6, 928x1376 입력)
 - 실행: run_stratadisk.bat(저·중해상도), run_stratadisk_hires.bat(1024x768 이상), --disable-comfy-compiler --use-sage-attention
-- 장중(15:30 전)에는 자동매매 때문에 RAM 여유가 1.7-3.4GB까지 떨어진다. 무거운 생성은 장 마감 후에 한다.
+- 장중(15:30 전)에는 자동매매 때문에 RAM 여유가 1.7-3.4GB까지 떨어진다. 2026-12-18 사용자 결정: 장중에도 생성 시험은 1장씩 해도 된다(item 1, 2를 장중에 생성, 에러 없음, 실측). 여러 장, 영상, 업스케일 같은 무거운 작업은 장 마감 후에 한다.
