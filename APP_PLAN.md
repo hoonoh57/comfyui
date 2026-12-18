@@ -1,4 +1,4 @@
-# StrataStudio 앱 설계 (APP_PLAN.md) - 2026-12-17 개정 3 (레시피 + 에셋 레지스트리 + VML)
+# StrataStudio 앱 설계 (APP_PLAN.md) - 2026-12-18 개정 4 (레시피 + 에셋 레지스트리 + VML + 실험 모드)
 
 ## 0. 세션 규칙 (최우선)
 - 새 세션은 이 문서의 0장과 8장(현재 단계)을 읽고 시작한다. 일관성 구조는 VML_SPEC.md, 기술 세부는 SESSION_NEXT.md를 참고한다.
@@ -18,13 +18,14 @@
 - 작업 방식: 작은 크기로 빨리 여러 번 만든다 -> 내용(연결, 얼굴, 복장, 장소, 동작)이 맞는 것을 고른다 -> 고른 것만 그대로 최종 업스케일한다.
 - 일관성은 참조 이미지 n개를 받는 모델과 에셋 ID 구조로 보장한다(VML_SPEC.md).
 - 생성 방법과 모델은 하드코딩하지 않는다. 결과가 나쁘면 레시피나 모델을 바꿔 다시 생성할 수 있어야 하고, 작업이 멈추면 안 된다.
+- 자동 컴파일(참조 선택, 역할 문장)은 초안이다. 개발 기간(실험 모드)에는 사람이 참조 에셋을 고르고(모델 한도까지, Qwen 2.1은 10장) 프롬프트를 고쳐 최적 결과를 찾는다. 결과와 방법은 item에 쌓고, 검증된 방법은 prompt_style 새 버전이나 레시피 기본값으로 박제한다(8-6).
 
 ## 2. 하지 않는 것 (이 문서를 고치기 전까지)
 - StrataDisk 엔진(__init__.py, generic.py)과 검증된 워크플로 내부 수정
 - 2단계 refine, Sparse attention 같은 생성 기술 연구
 - 새 Python 패키지 설치. aiohttp(ComfyUI에 포함), sqlite3(표준)만 쓴다.
 - 앱 코드 안에 모델 파일 이름, 노드 id, 워크플로 내용을 적는 것 (모두 레시피에 둔다)
-- 에셋 ID 없이 긴 프롬프트로 인물, 복장, 장소를 묘사해서 일관성을 맞추는 것
+- 에셋 ID 없이 긴 프롬프트로 인물, 복장, 장소를 묘사해서 일관성을 맞추는 것 (실험 모드의 수동 프롬프트는 허용한다. 일관성은 참조 이미지가 맡고, 프롬프트는 역할과 장면을 지시한다. 참조는 에셋 ID로만 넣는다)
 
 ## 3. 구조
 - 인간(웹 화면)과 에이전트(HTTP)가 같은 API를 쓴다 -> StrataStudio 앱(포트 8199) -> VML 컴파일러 -> 레시피 실행기 -> ComfyUI API(127.0.0.1:8188, 화면 숨김) -> StrataDisk
@@ -35,6 +36,8 @@
 - 위치: studio/recipes/<kind>/<레시피 이름>/ 에 workflow_api.json + recipe.json
 - kind: sheet | keyframe | clip | final
 - recipe.json 항목: name, kind, status(verified | experimental), launcher(run_stratadisk.bat | run_stratadisk_hires.bat), max_refs, fields
+  - 추가 항목(M3): prompt_style(tags | roles_v1 ..., 자동 프롬프트 방식), max_refs_limit(모델이 받는 최대 참조 수, 실험 모드 상한), outputs(결과를 내는 노드 [{node_id, kind}]), ref_slots(image_ref 칸보다 많은 참조를 연결하는 규칙: 대상 노드와 입력 이름 형식)
+  - max_refs는 자동 컴파일의 기본 참조 수다. 넘으면 시트로 합성한다. 수동 refs는 max_refs_limit까지 그대로 넣는다.
 - fields: 바꿔 넣을 칸 목록. 각 칸은 {key, node_id, input, type, default}
   - type: prompt | negative | seed | width | height | steps | image_ref | video_ref | model | choice | number | text
   - model 칸의 선택지는 실행 시 ComfyUI /object_info에서 가져온다. 새 모델은 파일만 넣으면 선택지에 나타난다.
@@ -46,34 +49,36 @@
 - asset: VML_SPEC.md 2장 (전역 레지스트리, ID @<종류>:<이름>[@v<n>], 버전 불변, 프로젝트가 버전 lock)
 - project / scene / shot: VML 문서. 값은 project -> scene -> shot -> take 순서로 상속된다.
 - item(생성 결과): id, shot, kind, recipe(또는 upload), compiled(참조 목록, 최종 프롬프트, params), seed, 파일 경로, status(queued | running | done | failed), error, selected, note, 생성 시각
-- 다시 생성: 같은 shot의 VML을 다시 컴파일하고, take(레시피, 모델, 시드)만 바꾼다. 원본 item은 남긴다.
+  - compiled에는 refs_source(auto | manual), prompt_source(auto | manual | append), auto_prompt(같은 shot의 자동 프롬프트, 비교용)를 함께 남긴다. note와 selected가 사람의 판정이다. 이것이 노하우 기록이다.
+- 다시 생성: 같은 shot의 VML을 다시 컴파일하고, take(레시피, 모델, 시드, refs, prompt)만 바꾼다. 원본 item은 남긴다.
 - 실패: status failed와 error를 남기고, 다른 레시피로 바로 다시 생성할 수 있다.
 - 승격: item(키프레임, 영상 프레임)을 에셋으로 승격해서 어느 작업에서든 참조한다.
 
 ## 6. API (인간 화면과 에이전트 공통)
 - 에셋: POST /api/assets (이미지 + kind + name + canon) / GET /api/assets?kind= / GET /api/assets/{id} / POST /api/assets/{id}/versions / DELETE (사용 중이면 거부)
 - VML: PUT /api/projects/{id}/vml / POST /api/compile {project, shot, take?} -> 컴파일 결과(생성 없음)
-- 생성: POST /api/shots/{id}/takes {recipe?, model?, seed?} -> item / GET /api/items?shot= / GET /api/items/{id}/file
+- 생성: POST /api/shots/{id}/takes {recipe?, model?, seed?, refs?, prompt?, prompt_append?} -> item / GET /api/items?shot= / GET /api/items/{id}/file
 - 결과: PATCH /api/items/{id} {selected?, note?} / DELETE /api/items/{id} / POST /api/items/{id}/promote {kind, name}
-- 레시피: GET /api/recipes?kind= (칸 정보, max_refs, 모델 선택지 포함)
+- 레시피: GET /api/recipes?kind= (칸 정보, max_refs, max_refs_limit, prompt_style, 모델 선택지 포함)
 
-## 7. 단계와 완료 기준 (개정 3)
+## 7. 단계와 완료 기준 (개정 4)
 | 단계 | 내용 | 완료 기준 |
 |---|---|---|
 | M0 | 설계 고정 (APP_PLAN 개정 3, VML_SPEC 초안 1) | 두 문서 커밋 |
 | M1 | 에셋 레지스트리 + VML 컴파일러 (생성 없음) | 예제 VML이 참조 목록과 이름표 프롬프트로 컴파일됨, 없는 ID는 오류 |
 | M2 | 모델 선정 시험: 같은 에셋으로 Qwen 2.1, FLUX 3 Klein 비교. MSR은 StrataDisk LoRA 문제 검토 | 키프레임 기본 레시피 결정, 결과 기록 |
-| M3 | 키프레임 생성 연결 (컴파일 -> ComfyUI 실행 -> item 저장 -> 에셋 승격) | shot 1개의 키프레임이 VML로 생성됨 |
+| M3 | 키프레임 생성 연결 (컴파일 -> ComfyUI 실행 -> item 저장 -> 에셋 승격) + 실험 모드(참조 직접 선택 최대 max_refs_limit, 프롬프트 수정) | shot 1개의 키프레임이 VML로 생성됨. 수동 refs와 수동 프롬프트로도 생성되고 compiled에 출처가 기록됨 |
 | M4 | 영상 생성 연결 (키프레임을 가이드로) | shot 1개의 초안 영상 |
 | M5 | 최종 업스케일 (16:9, 9:16, 1K~4K 기본, 사용자 크기 가능) | 고른 clip이 한 번에 최종 파일이 됨 |
 | M6 | 웹 화면 CRUD (에셋, VML, 결과) | 브라우저에서 전부 됨 |
 | M7 | 에이전트용 API 문서 | 에이전트가 문서만 보고 전체 과정 수행 |
 
 ## 8. 현재 단계
-- M2 완료 (2026-12-17 밤, ComfyUI 화면에서 시험만 함. 저장소 코드 변경 없음). 키프레임 기본 레시피는 keyframe_qwen21(Qwen Image 2.1, 참조 2장 = 얼굴 1장 + 시트 1장, refine_prompt=false, 1024, 25스텝)로 정했다. keyframe_flux3klein(FLUX 3 Klein)은 대체 레시피로 둔다. 근거와 성공 프롬프트는 8-5.
-- 다음은 M3: 키프레임 생성 연결. 시작 전에 할 일: (1) anchor_faceswap_qwen21과 flux3_klein_int8_mi2i를 API 형식으로 내보내 레시피로 등록한다. (2) 컴파일러가 8-5의 역할 문장을 refs와 에셋 canon으로 자동 작성하게 한다. (3) 시험 에셋의 canon을 자세한 설명으로 바꿔 새 버전으로 등록하고, 장비는 별도 prop 에셋으로 등록한다. 무거운 생성은 장 마감(15:30) 뒤에 한다.
-- 지금까지 커밋: M1 코드 65beb1b, VML_SPEC 초안 2 53464f4, M2 준비(M2_lab 예제, cli.py 경고 수정) 6045939.
-- CLI: E:\video\comfyui\python_embeded\python.exe studio\cli.py -h (데이터 폴더 기본값 E:\video\studio_data, --data나 STUDIO_DATA로 변경). 시험: python studio\test_m1.py (임시 폴더만 씀)
+- M3 진행 중 (2026-12-18). 개정 4로 실험 모드 방향을 정했다(8-6): 자동 컴파일은 초안이고, 사람이 참조 에셋(최대 10장)과 프롬프트를 고쳐 최적을 찾고, 검증된 방법을 박제한다.
+- M3에서 끝난 것: keyframe_qwen21 레시피 등록(API 내보내기, refine_prompt false 고정, 칸 12개 검사 통과), 컴파일러 roles_v1 역할 문장(test_m3 13개, test_m1 29개 통과, 실측). 커밋 2ce0d5e.
+- M3 남은 순서: (1) 실험 모드 컴파일: take.refs, take.prompt / prompt_file / prompt_append, max_refs_limit, compiled에 출처와 auto_prompt 기록 (2) 실행기: 시트 합성, ComfyUI 업로드, 참조 칸 추가 연결(ref_slots), /prompt 실행, item 저장 (3) 시험 에셋 canon을 자세히(새 버전), 장비는 prop 에셋(복장과 같은 사진을 써도 된다, canon은 장비만) (4) 장 마감 뒤 shot 1개 생성(자동, 수동 각각) (5) 승격 (6) VML_SPEC 5장, 6장 반영. 무거운 생성은 장 마감(15:30) 뒤에 한다.
+- 지금까지 커밋: M1 코드 65beb1b, VML_SPEC 초안 2 53464f4, M2 준비(M2_lab 예제, cli.py 경고 수정) 6045939, M2 결과 5fc250c, M3 1부(레시피 + roles_v1) 2ce0d5e.
+- CLI: E:\video\comfyui\python_embeded\python.exe studio\cli.py -h (데이터 폴더 기본값 E:\video\studio_data, --data나 STUDIO_DATA로 변경). 시험: python studio\test_m1.py, python studio\test_m3.py (임시 폴더만 씀)
 
 ### 8-1. 세션 시작 절차
 1. 저장소 폴더(E:\video\comfyui\ComfyUI\custom_nodes\ComfyUI-StrataDisk)에서 `git status --short`와 `git log -1 --oneline`을 실행한다.
@@ -81,26 +86,28 @@
 3. 문서는 GitHub raw 주소가 아니라 로컬 파일(또는 커밋 해시가 들어간 주소)로 읽는다. raw main 주소는 옛 내용을 줄 수 있다(2026-12-17 M1 세션에서 옛 APP_PLAN을 읽고 덮어쓸 뻔한 사고, 추정 원인: 캐시).
 
 ### 8-2. 커밋하지 않은 로컬 상태
-- 기록 시각: 2026-12-17 M2 세션 종료, 기준: 6045939 다음의 APP_PLAN 커밋
+- 기록 시각: 2026-12-18 M3 세션 중(개정 4), 기준: 2ce0d5e 다음의 APP_PLAN 커밋. push는 세션 끝에 한다.
 - git status --short 결과:
   - `?? SESSION_NEXT.md.bak_20261217_191235`
   - `?? SESSION_NEXT.md.bak_20261217_193922`
 - *.bak_* 파일은 문서 수정 스크립트가 만든 백업이다. 커밋 대상이 아니며 지워도 된다.
 - upscale_size.py 없음, __init__.py에 upscale_size 등록 없음. 처리 결정은 M5에서 한다.
+- keyframe_qwen21/workflow_api.json은 저장소의 workflows/anchor_faceswap_qwen21.json이 아니라, M2에서 고친 화면 버전(이미지 로드 3개 중 2개 연결, 성공 프롬프트 포함)을 API 형식으로 내보낸 것이다(2026-12-18, 원본 C:\Users\haoru\Downloads\keyframe_qwen21_api.json, 8831 bytes). 화면 버전 자체는 저장하지 않았다.
 - 저장소 밖 데이터(M2 시험용):
   - E:\video\studio_data: 에셋 3개(@char:minho@v1, @outfit:grey_work@v1, @place:lab_night@v1, 태그 m2), 프로젝트 M2_lab 저장과 lock.
   - E:\video\comfyui\ComfyUI\input\m2\: qwen_ref1.png(얼굴), qwen_ref2.png(시트 2534x1024, 왼쪽 복장, 오른쪽 장소), flux_ref1~3.png, 프롬프트와 compiled json. 만든 스크립트 m2_prep.py는 저장소에 없다(임시).
   - E:\video\ai_models: FLUX 3 Klein 파일 4개(flux3-image-klein-int8-convrot, qwen3vl_4b_int8_convrot, qwen3.5_9b_flux3_prompt_upsampler_w4a8, flux2-vae). Hugging Face 라이선스 동의 후 토큰으로 받음.
   - E:\video\comfyui\ComfyUI\user\default\workflows\flux3_klein_int8_mi2i.json (공식 다중 참조 워크플로, LoadImage 4칸).
-  - ComfyUI 화면에서 고친 anchor_faceswap_qwen21(이미지 로드 추가, 프롬프트 변경)은 저장하지 않았다(추정). 레시피는 저장소의 workflows/anchor_faceswap_qwen21.json에서 만든다.
 - Write-Utf8 함수는 PowerShell 창마다 다시 정의해야 한다(창을 바꾸면 "인식되지 않습니다" 오류).
 
 ### 8-3. 보류 사항
 - upscale_size.py 채택 여부 -> M5에서 결정
-- 워크플로 API 내보내기와 레시피 등록 -> M3
-- VML_SPEC 6장에 M2 결과 반영(Qwen 2.1, FLUX 3 Klein만 로컬 검증, 나머지 후보는 미검증) -> M3 시작 전
-- anchor_faceswap_qwen21의 refine_prompt=true는 쓰지 않는다. 원래 확장 모델(Qwen 3.5)이 없어서 gemma4-12b(LTX용 텍스트 인코더, 14.6GB)가 잡혀 있었고, 4096토큰 생성에 40분 넘게 걸렸다(499/4096에서 중단, 실측). 레시피에서 false로 고정한다.
-- Qwen 참조 3장 이상은 느리다(134.65초, KVCacheModel 줄 없음, 실측). 큰 그림(2752x1536)을 줄이면 나아지는지 미확인.
+- FLUX 3 Klein 레시피 등록(대체 레시피) -> M3 중 시간이 나면, 아니면 다음 세션
+- VML_SPEC 6장에 M2 결과 반영(Qwen 2.1, FLUX 3 Klein만 로컬 검증, 나머지 후보는 미검증)과 5장에 실험 모드 반영 -> M3 끝
+- 같은 그림을 쓰는 에셋(복장과 장비)을 자동으로 한 칸에 합치는 기능: 제안했으나 적용하지 않음(2026-12-18). 실험 모드의 수동 sheet로 먼저 써 보고, 좋으면 박제한다.
+- start가 있고 max_refs=2이면 자동 컴파일에서 얼굴이 시트로 밀려난다 -> M4에서 처리(실험 모드에서는 수동 refs로 피할 수 있음)
+- anchor_faceswap_qwen21의 refine_prompt=true는 쓰지 않는다. 원래 확장 모델(Qwen 3.5)이 없어서 gemma4-12b(LTX용 텍스트 인코더, 14.6GB)가 잡혀 있었고, 4096토큰 생성에 40분 넘게 걸렸다(499/4096에서 중단, 실측). 레시피에서 false로 고정했다(2ce0d5e).
+- Qwen 참조 3장 이상은 느리다(134.65초, KVCacheModel 줄 없음, 실측). 큰 그림(2752x1536)을 줄이면 나아지는지 미확인. 실험 모드에서 10장까지 쓸 때 시간을 실측해서 기록한다.
 - M2 마지막 네 번 실행의 시간은 확인하지 못했다(콘솔의 같은 55.74초 줄을 다시 붙임). 참조 2장이라 약 55초로 추정.
 - MSR(StrataDisk LoRA 문제) 검토는 하지 않았다.
 
@@ -131,6 +138,14 @@
 - 장소 그림에 사람이 있어도 "take only the room, not the man in it"으로 막힌다. 장소 에셋에 사람이 있어도 된다.
 - 설계 반영(M3): 컴파일러가 refs, 시트 칸 위치(LEFT/RIGHT), 에셋 canon으로 위 역할 문장을 자동 작성하고 compiled에 남긴다. 장면에 필요한 물건은 복장 그림에서 빌리지 않고 별도 prop 에셋으로 둔다. 이 문장은 에셋 ID에서 만들어지므로 2장의 금지 항목(ID 없이 긴 프롬프트)과 충돌하지 않는다.
 - 성공 프롬프트(최종, image 1 = qwen_ref1.png, image 2 = qwen_ref2.png): A single photograph showing exactly one person: the man from image 1, an East Asian man in his 30s. Not a collage, no split panels, no borders. Keep his exact facial identity from image 1: warm light skin, dark brown eyes, straight brows, defined jawline, short neat black hair. Image 2 is a reference sheet with two parts; do not reproduce its layout and do not draw any person from image 2. From the LEFT part of image 2 take only two things: the grey work jacket (structured seams, dark zipper trim, white inner collar, pen in the chest pocket) and the test equipment on the desk (an iridescent silicon wafer cracked into fractured pieces, a compact device with a red digital clock display, a small diagnostic monitor showing a red FAILURE message). Do not use the background of the left part. The background behind him must be copied from the RIGHT part of image 2: the same laboratory room that stands behind the man in the right part, with the same layout, depth, ceiling lights, equipment and colors. Take only the room from the right part, not the man in it and not the glowing wafer he holds. He sits alone at a metal desk in that room, with the equipment from the left part on the desk in front of him. Both hands press against the sides of his head, fingers in his hair, elbows on the desk, tense furrowed brow, face fully visible and near-frontal. Bare hands, no gloves. Medium shot, eye level, the desk and equipment clearly visible in the lower part of the frame. Only one person in the entire image.
+
+### 8-6. 실험 모드 결정 (2026-12-18, 사용자 지시, 개정 4)
+- 자동으로 고른 참조와 자동 문장만으로는 최상 결과가 나오지 않는다. 개발 기간에는 사람이 에셋을 골라 넣고 프롬프트를 고치며 최적을 찾는다. Qwen 2.1 워크플로는 참조 10장(image_1~image_10)까지 받으므로 필요하면 쓴다.
+- 한 사진에서 필요한 것만 이름으로 설명하면 그것만 가져온다(M2 실측). 그래서 장비만 따로 잘라 낸 그림은 필요 없다. 장비 prop 에셋은 복장과 같은 사진을 쓰고 canon만 장비로 적어도 된다.
+- 형식(초안, M3에서 구현): take.refs = ["@char:minho", {"asset": "@place:lab_night", "view": "full"}, {"sheet": ["@outfit:grey_work", "@place:lab_night"]}]. 목록 순서가 image 번호다. take.prompt는 프롬프트 전체 교체, take.prompt_file은 파일에서 읽기, take.prompt_append는 자동 프롬프트 뒤에 덧붙이기.
+- 수량: recipe.max_refs는 자동 컴파일 기본(keyframe_qwen21은 2), recipe.max_refs_limit는 모델 최대(keyframe_qwen21은 10). 수동 refs는 limit까지 넣고 자동 시트 합성을 하지 않는다. 넘으면 오류.
+- 10칸 연결: 내보낸 workflow_api.json에는 LoadImage 2개(470, 475)만 연결되어 있다. 칸 추가는 recipe의 ref_slots(대상 노드 459:474, 입력 이름 images.image_{n})에 따라 실행기가 LoadImage를 추가해 연결한다(동작 미확인, 추정). 안 되면 10칸을 연결한 워크플로를 다시 내보낸다.
+- 노하우 기록과 박제: item.compiled에 refs_source, prompt_source, auto_prompt, 최종 prompt를 남기고 사용자가 note와 selected로 판정한다. 반복해서 좋은 방법은 prompt_style 새 버전(roles_v2 ...)이나 레시피 기본값으로 박제하고 8장에 기록한다.
 
 ## 9. 기존 자산과 실측 (상세는 SESSION_NEXT.md)
 - 이미지: workflows/anchor_faceswap_qwen21.json (Qwen Image 2.1, 참조 2장), 장당 약 70-75초 (HANDOFF.md)
