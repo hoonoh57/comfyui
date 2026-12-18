@@ -1,6 +1,7 @@
-"""StrataStudio CLI: asset registry, VML compile, run (ComfyUI), items. python studio/cli.py -h
+"""StrataStudio CLI: asset registry, VML compile, run (ComfyUI), items, promote. python studio/cli.py -h
 compile/run take options (APP_PLAN 8-6): --take-file (JSON object: refs, prompt, seed, ...),
---prompt-file, --prompt-append. run --dry-run DIR writes images and workflow without ComfyUI."""
+--prompt-file, --prompt-append. run --dry-run DIR writes images and workflow without ComfyUI.
+item-promote ID @kind:name copies a done item image into a new asset (APP_PLAN 6 promote)."""
 import argparse
 import json
 import sys
@@ -71,6 +72,10 @@ def main(argv=None):
     it.add_argument("--project"); it.add_argument("--shot"); it.add_argument("--full", action="store_true")
     n = sub.add_parser("item-note")
     n.add_argument("id", type=int); n.add_argument("--note"); n.add_argument("--selected", type=int, choices=[0, 1])
+    pr = sub.add_parser("item-promote", help="copy a done item image into a new asset v1")
+    pr.add_argument("id", type=int); pr.add_argument("asset_id", help="@kind:name (new asset, no version)")
+    pr.add_argument("--role", default="full", help="view role (default full)")
+    pr.add_argument("--canon"); pr.add_argument("--tag", action="append")
     args = ap.parse_args(argv)
 
     reg = Registry(args.data)
@@ -118,6 +123,9 @@ def main(argv=None):
                         res = [{k: x[k] for k in ("id", "project", "shot", "recipe", "seed", "status", "file",
                                                   "seconds", "selected", "note", "error")}
                                for x in res]
+                elif args.cmd == "item-promote":
+                    from studio.promote import promote
+                    res = promote(reg, args.id, args.asset_id, args.role, args.canon, args.tag)
                 else:
                     items = executor.Items(reg.data_dir)
                     try:
