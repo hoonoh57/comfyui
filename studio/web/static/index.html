@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>StrataStudio</title>
+<style>
+body{font-family:"Malgun Gothic",sans-serif;margin:0;background:#1e1e1e;color:#ddd}
+header{padding:10px 16px;background:#111;display:flex;gap:14px;align-items:center}
+h1{font-size:18px;margin:0}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;padding:16px}
+.card{background:#2a2a2a;border-radius:6px;padding:8px}
+.card img{width:100%;height:200px;object-fit:contain;background:#000}
+.id{font-weight:bold;margin:6px 0 2px;word-break:break-all}
+.canon{font-size:12px;color:#aaa}
+.err{color:#f77;padding:16px}
+</style>
+</head>
+<body>
+<header>
+<h1>StrataStudio</h1><span>에셋</span>
+<select id="kind"><option value="">전체</option></select>
+<label><input type="checkbox" id="all"> 모든 버전</label>
+<span id="count"></span>
+</header>
+<div id="grid"></div>
+<script>
+const KINDS = ["char", "outfit", "place", "prop", "style", "motion", "voice"];
+const kind = document.getElementById("kind"), all = document.getElementById("all");
+const grid = document.getElementById("grid"), count = document.getElementById("count");
+for (const k of KINDS) { const o = document.createElement("option"); o.value = k; o.textContent = k; kind.append(o); }
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+async function load() {
+  const q = new URLSearchParams();
+  if (kind.value) q.set("kind", kind.value);
+  if (all.checked) q.set("all", "1");
+  grid.replaceChildren();
+  let r, a;
+  try { r = await fetch("/api/assets?" + q); a = await r.json(); }
+  catch (e) { grid.append(el("div", "err", "서버에 연결하지 못함: " + e)); return; }
+  if (!r.ok) { grid.append(el("div", "err", (a.errors || []).join(", "))); return; }
+  count.textContent = a.length + "개";
+  for (const x of a) {
+    const c = el("div", "card");
+    const v = x.views[0];
+    if (v) {
+      const i = el("img");
+      i.src = "/files/" + v.file.split("/").map(encodeURIComponent).join("/");
+      i.title = "views: " + x.views.map(w => w.role).join(", ");
+      c.append(i);
+    }
+    c.append(el("div", "id", x.id));
+    c.append(el("div", "canon", x.canon + (x.tags.length ? " [" + x.tags.join(", ") + "]" : "")));
+    grid.append(c);
+  }
+}
+kind.onchange = load; all.onchange = load; load();
+</script>
+</body>
+</html>
