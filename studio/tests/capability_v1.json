@@ -1,0 +1,364 @@
+{
+  "id": "capability_v1",
+  "title": "Qwen 2.1 능력 시험 v1 (APP_PLAN 8-7)",
+  "project": "M3_lab",
+  "shot": "S01-01",
+  "recipe": "keyframe_qwen21",
+  "common": {
+    "quality": "draft",
+    "refs": [
+      "@char:minho",
+      "@outfit:grey_work",
+      "@place:lab_night"
+    ],
+    "seed": 787881902339618
+  },
+  "notes": [
+    "Base = item 4: refs image 1 face, image 2 outfit, image 3 place, seed of item 4, prompt A2 = refs3.prompt.txt rebuilt from vars.",
+    "Each test changes one thing from A2. Judge: common 5 items + goal (APP_PLAN 8-7). Second seed: set seeds [787881902339618, new] on passed tests.",
+    "final_check: judge on a final-quality sample too (small text, small face)."
+  ],
+  "vars": {
+    "ONE": "A single photograph showing exactly one person:",
+    "MAN": "the man from image 1, an East Asian man in his 30s.",
+    "NOCOL": "Not a collage, no split panels, no borders.",
+    "FACE": "Keep his exact facial identity from image 1: warm light skin, dark brown eyes, straight brows, defined jawline, short neat black hair.",
+    "NOP": "Do not draw any person from image 2 or image 3.",
+    "JACKET_EQ": "From image 2 take only two things: the grey work jacket (structured seams, dark zipper trim, white inner collar, pen in the chest pocket) and the test equipment on the desk (an iridescent silicon wafer cracked into fractured pieces, a compact device with a red digital clock display, a small diagnostic monitor showing a red FAILURE message). Do not use the background of image 2.",
+    "ROOM": "The background behind him must be copied from image 3: the same laboratory room that stands behind the man in image 3, with the same layout, depth, ceiling lights, equipment and colors. Take only the room from image 3, not the man in it and not the glowing wafer he holds.",
+    "SIT": "He sits alone at a metal desk in that room, with the equipment from image 2 on the desk in front of him.",
+    "HEAD": "Both hands press against the sides of his head, fingers in his hair, elbows on the desk, tense furrowed brow, face fully visible and near-frontal.",
+    "HEADC": "Both hands press against the sides of his head, fingers in his hair, elbows on the desk, tense furrowed brow.",
+    "HANDS": "Bare hands, no gloves.",
+    "CAM": "Medium shot, eye level, the desk and equipment clearly visible in the lower part of the frame.",
+    "END": "Only one person in the entire image.",
+    "JACKET": "From image 2 take only the grey work jacket (structured seams, dark zipper trim, white inner collar, pen in the chest pocket). Do not use the background of image 2.",
+    "EQ": "an iridescent silicon wafer cracked into fractured pieces, a compact device with a red digital clock display, a small diagnostic monitor showing a red FAILURE message",
+    "ROOM2": "The background behind him must be copied from image 2: the same laboratory room that stands behind the man in image 2, with the same layout, depth, ceiling lights, equipment and colors. Take only the room from image 2, not the man in it and not the glowing wafer he holds."
+  },
+  "tests": [
+    {
+      "id": "A1",
+      "group": "A",
+      "title": "시트 방식 기준",
+      "goal": "item 1 재현: 얼굴 + 시트(LEFT 복장, RIGHT 장소), 장비 3개, 시트 오른쪽 실험실",
+      "refs": [
+        "@char:minho",
+        {
+          "sheet": [
+            "@outfit:grey_work",
+            "@place:lab_night"
+          ]
+        }
+      ],
+      "prompt_file": "../examples/M3_lab_S01-01.prompt.txt",
+      "note": "draft ref_max_side 800 shrinks the 2534x1024 sheet to about 800x323"
+    },
+    {
+      "id": "A2",
+      "group": "A",
+      "title": "참조 3장 기준",
+      "goal": "item 4 재현: 노란 조명 실험실, 긴장한 이마, 장비 3개, FAILURE 글자",
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} {SIT} {HEAD} {HANDS} {CAM} {END}"
+    },
+    {
+      "id": "B1",
+      "group": "B",
+      "title": "서서 웨이퍼 들기",
+      "goal": "일어선 자세, 두 손에 깨진 웨이퍼",
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} He stands beside the metal desk in that room, holding the cracked iridescent wafer up in both hands at chest height and staring at it in disbelief, the other equipment from image 2 on the desk beside him, face fully visible. {HANDS} {CAM} {END}"
+    },
+    {
+      "id": "B2",
+      "group": "B",
+      "title": "걷기",
+      "goal": "걷는 자세(한 발 앞), 다리까지 보임",
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} He walks through that room toward the camera in mid-stride, arms swinging naturally, worried expression, face fully visible, the desk with the equipment from image 2 behind him. {HANDS} Medium full shot, eye level, his legs and feet visible. {END}"
+    },
+    {
+      "id": "B3",
+      "group": "B",
+      "title": "타이핑",
+      "goal": "키보드에 손, 모니터를 봄",
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} He sits at the metal desk in that room, typing fast on a keyboard in front of the diagnostic monitor from image 2, leaning forward with a focused frown, face visible in three-quarter view, the other equipment from image 2 beside the keyboard. {HANDS} {CAM} {END}"
+    },
+    {
+      "id": "B4",
+      "group": "B",
+      "title": "쭈그려 줍기",
+      "goal": "바닥에 쭈그림, 파편을 줍는 손",
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} He crouches on the floor beside the metal desk in that room, picking up broken fragments of the iridescent wafer from the floor with his fingers, worried expression, face visible, the other equipment from image 2 on the desk above him. {HANDS} Medium full shot, eye level, his whole crouching body visible. {END}"
+    },
+    {
+      "id": "B5",
+      "group": "B",
+      "title": "뒤돌아 창가",
+      "goal": "등이 카메라 쪽, 얼굴 안 보임, 창밖 야경",
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} He stands with his back to the camera at a large window in that room, looking out at the night city; his face is not visible, the desk with the equipment from image 2 behind him. {HANDS} Medium shot, eye level, seen from behind. {END}"
+    },
+    {
+      "id": "B6",
+      "group": "B",
+      "title": "전화",
+      "goal": "한 손으로 휴대폰을 귀에 댐",
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} He sits at the metal desk in that room, holding a smartphone to his ear with one hand and talking urgently, the other hand on the desk next to the equipment from image 2, tense furrowed brow, face fully visible and near-frontal. {HANDS} {CAM} {END}"
+    },
+    {
+      "id": "C1",
+      "group": "C",
+      "title": "얼굴 클로즈업",
+      "goal": "얼굴이 화면 대부분, 얼굴 닮음",
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} {SIT} {HEAD} {HANDS} Close-up of his face and hands, eye level; only the edge of the desk is visible. {END}"
+    },
+    {
+      "id": "C2",
+      "group": "C",
+      "title": "전신 와이드",
+      "goal": "전신과 방 대부분, 작은 얼굴 유지",
+      "final_check": true,
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} {SIT} {HEAD} {HANDS} Wide shot, eye level, his whole body, the desk and most of the room visible. {END}"
+    },
+    {
+      "id": "C3",
+      "group": "C",
+      "title": "옆모습",
+      "goal": "옆 프로필 얼굴",
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} {SIT} {HEADC} {HANDS} Medium shot from his left side, a clean side profile of his face, the desk and equipment visible. {END}"
+    },
+    {
+      "id": "C4",
+      "group": "C",
+      "title": "하이앵글",
+      "goal": "위에서 내려다본 구도",
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} {SIT} {HEAD} {HANDS} High angle shot looking down at him from above, the desk and equipment clearly visible. {END}"
+    },
+    {
+      "id": "C5",
+      "group": "C",
+      "title": "어깨 너머",
+      "goal": "뒤통수와 어깨가 전경, 너머로 FAILURE 모니터",
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} {SIT} {HEADC} {HANDS} Over-the-shoulder shot from behind his right shoulder, looking past him at the diagnostic monitor with the red FAILURE message; the back of his head and his shoulder in the foreground. {END}"
+    },
+    {
+      "id": "D1",
+      "group": "D",
+      "title": "웃음",
+      "goal": "안도한 큰 웃음",
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} {SIT} He leans back in his chair with a big relieved smile, both hands resting on the desk, face fully visible and near-frontal. {HANDS} {CAM} {END}"
+    },
+    {
+      "id": "D2",
+      "group": "D",
+      "title": "분노",
+      "goal": "주먹으로 책상, 이를 악문 분노",
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} {SIT} He slams both fists on the desk, face flushed with anger, teeth clenched, glaring, face fully visible and near-frontal. {HANDS} {CAM} {END}"
+    },
+    {
+      "id": "D3",
+      "group": "D",
+      "title": "눈물",
+      "goal": "볼에 눈물, 떨리는 입술",
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} {SIT} He sits slumped, tears running down his cheeks, eyes red and wet, lips trembling, hands limp on the desk, face fully visible and near-frontal. {HANDS} {CAM} {END}"
+    },
+    {
+      "id": "E1",
+      "group": "E",
+      "title": "같은 방 낮",
+      "goal": "같은 구조, 밝은 낮빛",
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} The background behind him must be the same laboratory room as in image 3, with the same layout, equipment and ceiling, but in the daytime: bright natural daylight, no night atmosphere. Take only the room from image 3, not the man in it and not the glowing wafer he holds. {SIT} {HEAD} {HANDS} {CAM} {END}"
+    },
+    {
+      "id": "E2",
+      "group": "E",
+      "title": "같은 방 다른 구석",
+      "goal": "같은 방 분위기, 다른 방향(유리 장비장 벽)",
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} The background behind him must be another corner of the same laboratory room as in image 3, with the same equipment style, lights and colors, seen from a different direction: a wall of glass equipment cabinets behind him. Take only the room from image 3, not the man in it and not the glowing wafer he holds. {SIT} {HEAD} {HANDS} {CAM} {END}"
+    },
+    {
+      "id": "E3",
+      "group": "E",
+      "title": "프롬프트만 옥상 밤",
+      "goal": "장소 그림 없이 옥상 야경",
+      "refs": [
+        "@char:minho",
+        "@outfit:grey_work"
+      ],
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} Do not draw any person from image 2. {JACKET_EQ} The background behind him is a building rooftop at night, with city lights and a skyline behind him. He sits alone at a metal folding table on the rooftop, with the equipment from image 2 on the table in front of him. {HEAD} {HANDS} Medium shot, eye level, the table and equipment clearly visible in the lower part of the frame. {END}"
+    },
+    {
+      "id": "E4",
+      "group": "E",
+      "title": "프롬프트만 회사 복도",
+      "goal": "장소 그림 없이 밝은 사무실 복도",
+      "refs": [
+        "@char:minho",
+        "@outfit:grey_work"
+      ],
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} Do not draw any person from image 2. {JACKET_EQ} The background behind him is a long, brightly lit modern office corridor with grey carpet and glass meeting rooms. He sits alone on a bench in the corridor, the equipment from image 2 on the bench beside him, both hands pressed against the sides of his head, fingers in his hair, tense furrowed brow, face fully visible and near-frontal. {HANDS} Medium shot, eye level, the bench and equipment visible. {END}"
+    },
+    {
+      "id": "F1",
+      "group": "F",
+      "title": "프롬프트만 흰 가운",
+      "goal": "복장 그림 없이 흰 가운",
+      "refs": [
+        "@char:minho",
+        "@place:lab_night"
+      ],
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} Do not draw any person from image 2. He wears a white laboratory coat over a light blue shirt. {ROOM2} He sits alone at a metal desk in that room, with these items on the desk in front of him: {EQ}. {HEAD} {HANDS} {CAM} {END}"
+    },
+    {
+      "id": "F2",
+      "group": "F",
+      "title": "프롬프트만 방진복",
+      "goal": "복장 그림 없이 방진복, 얼굴 보임",
+      "refs": [
+        "@char:minho",
+        "@place:lab_night"
+      ],
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} Do not draw any person from image 2. He wears a white cleanroom suit with the hood on and the face mask pulled down below his chin, face fully visible. {ROOM2} He sits alone at a metal desk in that room, with these items on the desk in front of him: {EQ}. {HEAD} {HANDS} {CAM} {END}"
+    },
+    {
+      "id": "F3",
+      "group": "F",
+      "title": "프롬프트만 정장",
+      "goal": "복장 그림 없이 정장",
+      "refs": [
+        "@char:minho",
+        "@place:lab_night"
+      ],
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} Do not draw any person from image 2. He wears a dark charcoal business suit, a white shirt and a navy tie. {ROOM2} He sits alone at a metal desk in that room, with these items on the desk in front of him: {EQ}. {HEAD} {HANDS} {CAM} {END}"
+    },
+    {
+      "id": "G1",
+      "group": "G",
+      "title": "소품 그림 4번째 참조",
+      "goal": "image 4의 장비가 책상에, 참조 4장(ref_slots 4장 첫 시험)",
+      "refs": [
+        "@char:minho",
+        "@outfit:grey_work",
+        "@place:lab_night",
+        "@prop:test_kit"
+      ],
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} Do not draw any person from image 2, image 3 or image 4. {JACKET} From image 4 take only the test equipment ({EQ}); do not take any clothing or background from image 4. {ROOM} He sits alone at a metal desk in that room, with the equipment from image 4 on the desk in front of him. {HEAD} {HANDS} {CAM} {END}"
+    },
+    {
+      "id": "G2",
+      "group": "G",
+      "title": "프롬프트만 노트북",
+      "goal": "책상에 열린 은색 노트북",
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} He sits alone at a metal desk in that room, with the equipment from image 2 and an open silver laptop showing a red error graph on the desk in front of him. {HEAD} {HANDS} {CAM} {END}"
+    },
+    {
+      "id": "G3",
+      "group": "G",
+      "title": "현미경에 웨이퍼",
+      "goal": "현미경 스테이지에 핀셋으로 웨이퍼",
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} He sits alone at a metal desk in that room, leaning over a white optical microscope and placing the iridescent silicon wafer on its stage with tweezers, the other equipment from image 2 beside it, focused expression, face visible in three-quarter view. {HANDS} {CAM} {END}"
+    },
+    {
+      "id": "H1",
+      "group": "H",
+      "title": "프롬프트만 여성 동료 추가",
+      "goal": "두 사람, 동료가 뒤에서 어깨에 손, 민호 얼굴 유지",
+      "prompt": "A single photograph showing exactly two people: {MAN} The second person is a Korean woman in her late 20s who does not resemble him. {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} He sits at a metal desk in that room, with the equipment from image 2 on the desk in front of him. {HEAD} A female colleague in a white lab coat with a ponytail stands behind him, resting a hand on his shoulder, looking worried. {HANDS} {CAM} Exactly two people in the image."
+    },
+    {
+      "id": "H2",
+      "group": "H",
+      "title": "두 사람 대화",
+      "goal": "두 사람이 마주 보고 대화, 두 얼굴 다름",
+      "prompt": "A single photograph showing exactly two people: {MAN} The second person is a Korean woman in her late 20s who does not resemble him. {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} He sits at a metal desk in that room, with the equipment from image 2 on the desk in front of him, turned toward a female colleague in a white lab coat with a ponytail who stands beside the desk; they talk seriously, both faces visible in three-quarter view. {HANDS} Medium two-shot, eye level, the desk and equipment visible. Exactly two people in the image."
+    },
+    {
+      "id": "H3",
+      "group": "H",
+      "title": "배경 군중",
+      "goal": "흐린 배경에 연구원 여럿, 민호만 선명",
+      "prompt": "A single photograph of {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} He sits at a metal desk in the foreground of that room, with the equipment from image 2 on the desk in front of him. {HEAD} {HANDS} Behind him, out of focus, many researchers in white lab coats walk and work in the room. {CAM} He is the only person in sharp focus."
+    },
+    {
+      "id": "I1",
+      "group": "I",
+      "title": "승격 그림 image 2 + 얼굴 image 1",
+      "goal": "장면 유지, 동작만 바뀜(서서 웨이퍼)",
+      "refs": [
+        "@char:minho",
+        "@char:minho_lab@v1"
+      ],
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} Image 2 is an earlier frame of the same scene: keep the same room, jacket, desk, equipment, lighting and colors from image 2, but change his action: he now stands beside the desk, holding the cracked wafer up in both hands at chest height and staring at it in disbelief, face fully visible. Do not draw a second person. {HANDS} Medium shot, eye level. {END}"
+    },
+    {
+      "id": "I2",
+      "group": "I",
+      "title": "편집 지시형 문장",
+      "goal": "승격 그림 1장 편집, 동작만 바뀜",
+      "refs": [
+        "@char:minho_lab@v1"
+      ],
+      "prompt": "Edit image 1: keep the same man, face, jacket, room, desk, equipment, lighting and colors. Change only his pose: he now stands beside the desk, holding the cracked wafer up in both hands at chest height and staring at it in disbelief, face fully visible. {HANDS} {END}"
+    },
+    {
+      "id": "I3",
+      "group": "I",
+      "title": "다른 seed",
+      "goal": "기준과 다른 구도, 같은 얼굴/복장/장소",
+      "seed": 2026121810,
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} {SIT} {HEAD} {HANDS} {CAM} {END}"
+    },
+    {
+      "id": "J1",
+      "group": "J",
+      "title": "얼굴만 + 프롬프트",
+      "goal": "복장과 장소를 글로만, 얼굴 유지",
+      "refs": [
+        "@char:minho"
+      ],
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} He wears a grey work jacket with structured seams, dark zipper trim, a white inner collar and a pen in the chest pocket. He sits alone at a metal desk in a laboratory at night with warm yellow lighting, glass equipment cabinets, a robot arm and ceiling lights, with these items on the desk in front of him: {EQ}. {HEAD} {HANDS} {CAM} {END}"
+    },
+    {
+      "id": "J2",
+      "group": "J",
+      "title": "참조 4장",
+      "goal": "image 4(승격 그림)가 얼굴, 복장 보강, 구도 복사 없음",
+      "refs": [
+        "@char:minho",
+        "@outfit:grey_work",
+        "@place:lab_night",
+        "@char:minho_lab@v1"
+      ],
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} {SIT} {HEAD} {HANDS} Image 4 is another photo of the same man in the same jacket and room; use it only to confirm his face and jacket, do not copy its pose or composition. {CAM} {END}"
+    },
+    {
+      "id": "J3",
+      "group": "J",
+      "title": "자동 컴파일 roles_v1",
+      "goal": "VML만(얼굴 + 3칸 시트, 자동 프롬프트), item 3 비교",
+      "take": {
+        "refs": null
+      }
+    },
+    {
+      "id": "K1",
+      "group": "K",
+      "title": "애니메이션",
+      "goal": "2D 애니 화풍, 얼굴 알아봄",
+      "prompt": "A single 2D anime illustration (clean line art, cel shading, not a photograph) showing exactly one person: {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} {SIT} {HEAD} {HANDS} {CAM} {END}"
+    },
+    {
+      "id": "K2",
+      "group": "K",
+      "title": "연필 스케치",
+      "goal": "흑백 연필 스케치, 얼굴 알아봄",
+      "prompt": "A single graphite pencil sketch on white paper (hand-drawn lines, no color, not a photograph) showing exactly one person: {MAN} {NOCOL} {FACE} {NOP} {JACKET_EQ} {ROOM} {SIT} {HEAD} {HANDS} {CAM} {END}"
+    },
+    {
+      "id": "L1",
+      "group": "L",
+      "title": "모니터 지정 문구",
+      "goal": "모니터에 YIELD 0.0% LOT 7731 또렷",
+      "final_check": true,
+      "prompt": "{ONE} {MAN} {NOCOL} {FACE} {NOP} From image 2 take only two things: the grey work jacket (structured seams, dark zipper trim, white inner collar, pen in the chest pocket) and the test equipment on the desk (an iridescent silicon wafer cracked into fractured pieces, a compact device with a red digital clock display). Do not use the background of image 2. {ROOM} {SIT} {HEAD} {HANDS} A diagnostic monitor on the desk faces the camera and shows exactly this text in large red letters: YIELD 0.0% LOT 7731. {CAM} {END}"
+    }
+  ]
+}
