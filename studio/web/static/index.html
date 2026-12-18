@@ -7,24 +7,37 @@
 body{font-family:"Malgun Gothic",sans-serif;margin:0;background:#1e1e1e;color:#ddd;font-size:14px}
 header{padding:10px 16px;background:#111;display:flex;gap:12px;align-items:center}
 h1{font-size:18px;margin:0 8px 0 0}
-nav button{background:#333;color:#ddd;border:0;padding:6px 14px;border-radius:4px;cursor:pointer;font-size:14px}
+h3{font-size:14px;margin:0 0 8px}
+button{cursor:pointer}
+nav button{background:#333;color:#ddd;border:0;padding:6px 14px;border-radius:4px;font-size:14px}
 nav button.on{background:#4a7bd0;color:#fff}
-.bar{display:flex;gap:12px;align-items:center;padding:10px 16px;background:#181818;flex-wrap:wrap}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;padding:16px}
+button.primary{background:#4a7bd0;color:#fff;border:0;padding:5px 16px;border-radius:4px;font-size:14px}
+button.primary:disabled{background:#555}
+.bar{display:flex;gap:10px;align-items:center;padding:10px 16px;background:#181818;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;padding:16px 0}
+#agrid,#igrid{padding:16px}
 .card{background:#2a2a2a;border-radius:6px;padding:8px;border:2px solid transparent}
 .card.sel{border-color:#e0b040}
 .card img{width:100%;height:220px;object-fit:contain;background:#000;cursor:zoom-in}
 .id{font-weight:bold;margin:6px 0 2px;word-break:break-all}
 .small{font-size:12px;color:#aaa;word-break:break-all}
-.fail{color:#f77;font-size:12px;word-break:break-all}
+.fail{color:#f77;font-size:12px;word-break:break-all;white-space:pre-wrap}
 textarea{width:100%;box-sizing:border-box;height:48px;margin-top:4px;background:#1b1b1b;color:#ddd;border:1px solid #444;font-family:inherit}
+#gprompt{height:240px;font-size:13px}
 .row{display:flex;gap:8px;align-items:center;margin-top:4px}
+.wrap{flex-wrap:wrap;align-items:flex-start}
 .err{color:#f77;padding:16px}
+.gen{display:grid;grid-template-columns:minmax(380px,1fr) 2fr;gap:16px;padding:16px}
+.slot{background:#2a2a2a;padding:8px;border-radius:6px;margin-bottom:8px}
+.chip{background:#1b1b1b;padding:4px;border-radius:4px;width:130px}
+.chip img{width:100%;height:100px;object-fit:contain;background:#000}
+#gcomfy.on{color:#7d7}
+#gcomfy.off{color:#f77}
 </style>
 </head>
 <body>
 <header><h1>StrataStudio</h1>
-<nav><button data-t="assets">에셋</button> <button data-t="items">결과</button></nav></header>
+<nav><button data-t="assets">에셋</button> <button data-t="items">결과</button> <button data-t="gen">생성</button></nav></header>
 <section id="pa">
 <div class="bar"><select id="kind"><option value="">전체 종류</option></select>
 <label><input type="checkbox" id="all"> 모든 버전</label><span id="acount"></span></div>
@@ -36,14 +49,37 @@ textarea{width:100%;box-sizing:border-box;height:48px;margin-top:4px;background:
 <button id="reload">새로 고침</button><span id="icount"></span></div>
 <div class="grid" id="igrid"></div>
 </section>
+<section id="pg" hidden>
+<div class="bar"><select id="gproj"></select><select id="gshot"></select><select id="grecipe"></select><select id="gqual"></select>
+seed <input id="gseed" size="17" placeholder="비우면 무작위">
+장수 <input id="gcount" type="number" min="1" max="8" value="1" style="width:48px">
+<span id="gcomfy"></span></div>
+<div class="bar"><button id="gauto">자동 초안 불러오기</button><button id="gcheck">확인</button>
+<button id="grun" class="primary">생성</button><span id="gstat"></span></div>
+<div class="gen">
+<div><h3>참조 (위 칸부터 image 1, 2, ...)</h3><div id="slots"></div>
+<div class="row"><select id="gasset"></select><button id="gadd">새 칸으로 추가</button></div>
+<div class="small">한 칸에 에셋이 둘 이상이면 시트 한 장으로 합쳐 들어갑니다.</div></div>
+<div><h3>프롬프트 (비우면 자동 문장)</h3><textarea id="gprompt"></textarea>
+<div id="gmsg"></div><div class="grid" id="gout"></div></div>
+</div>
+</section>
 <script>
 const $ = id => document.getElementById(id);
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function fileUrl(f) { return "/files/" + f.split("/").map(encodeURIComponent).join("/"); }
 async function getJson(url, opt) {
   const r = await fetch(url, opt); const a = await r.json();
-  if (!r.ok) throw new Error((a.errors || ["HTTP " + r.status]).join(", "));
+  if (!r.ok) throw new Error((a.errors || ["HTTP " + r.status]).join("\n"));
   return a;
+}
+function post(url, body) { return getJson(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}); }
+function uniq(a) { return [...new Set(a)].sort(); }
+function opts(sel, values, allText) {
+  const cur = sel.value; sel.replaceChildren();
+  const o = el("option", null, allText); o.value = ""; sel.append(o);
+  for (const v of values) { const p = el("option", null, v); p.value = v; sel.append(p); }
+  sel.value = values.includes(cur) ? cur : "";
 }
 const KINDS = ["char", "outfit", "place", "prop", "style", "motion", "voice"];
 for (const k of KINDS) { const o = el("option", null, k); o.value = k; $("kind").append(o); }
@@ -65,13 +101,6 @@ async function loadAssets() {
   }
 }
 let ITEMS = [];
-function uniq(a) { return [...new Set(a)].sort(); }
-function opts(sel, values, allText) {
-  const cur = sel.value; sel.replaceChildren();
-  const o = el("option", null, allText); o.value = ""; sel.append(o);
-  for (const v of values) { const p = el("option", null, v); p.value = v; sel.append(p); }
-  sel.value = values.includes(cur) ? cur : "";
-}
 function fillFilters() {
   opts($("proj"), uniq(ITEMS.map(x => x.project)), "전체 프로젝트");
   const p = $("proj").value;
@@ -106,6 +135,8 @@ function itemCard(x) {
   const row2 = el("div", "row"), b = el("button", null, "메모 저장"), m = el("span", "small");
   b.onclick = async () => { if (await patch(x, {note: ta.value}, c)) { m.textContent = "저장됨"; setTimeout(() => m.textContent = "", 2000); } };
   row2.append(b, m); c.append(row2);
+  const g = el("button", null, "이 조건으로 생성 탭에"); g.onclick = () => toGen(x);
+  const row3 = el("div", "row"); row3.append(g); c.append(row3);
   return c;
 }
 function drawItems() {
@@ -117,14 +148,129 @@ function drawItems() {
 $("proj").onchange = () => { fillFilters(); drawItems(); };
 $("shot").onchange = drawItems; $("onlysel").onchange = drawItems; $("reload").onclick = loadItems;
 $("kind").onchange = loadAssets; $("all").onchange = loadAssets;
-function show(t) {
-  $("pa").hidden = t !== "assets"; $("pi").hidden = t !== "items";
+let PROJECTS = [], RECIPES = [], ASSETS = {}, SLOTS = [], POLL = null, GEN_READY = false;
+function baseId(id) { return id.replace(/@v\d+$/, ""); }
+function thumbOf(id) { const x = ASSETS[id] || ASSETS[baseId(id)]; return x && x.views[0] ? fileUrl(x.views[0].file) : null; }
+function fillShots() { const p = PROJECTS.find(x => x.id === $("gproj").value); opts($("gshot"), p ? p.shots.map(s => s.id) : [], "샷 선택"); }
+function msg(text, isErr) { $("gmsg").replaceChildren(el("div", isErr ? "fail" : "small", text)); }
+async function comfyStatus() {
+  try { const a = await getJson("/api/comfy"); $("gcomfy").textContent = a.alive ? "ComfyUI 켜짐" : "ComfyUI 꺼짐 (생성하려면 켜야 함)"; $("gcomfy").className = a.alive ? "on" : "off"; } catch (e) { $("gcomfy").textContent = ""; }
+}
+async function genInit() {
+  if (!GEN_READY) {
+    try {
+      [PROJECTS, RECIPES] = await Promise.all([getJson("/api/projects"), getJson("/api/recipes")]);
+      const all = await getJson("/api/assets?all=1"); ASSETS = {};
+      for (const x of all) { ASSETS[x.id] = x; ASSETS[baseId(x.id)] = x; }
+    } catch (e) { $("gstat").textContent = "불러오지 못함: " + e.message; return; }
+    opts($("gproj"), PROJECTS.map(p => p.id), "프로젝트 선택"); fillShots();
+    opts($("grecipe"), RECIPES.map(r => r.name), "(프로젝트 설정 레시피)");
+    opts($("gqual"), uniq(RECIPES.flatMap(r => r.presets)), "(화질 기본)");
+    opts($("gasset"), uniq(Object.keys(ASSETS).filter(k => !/@v\d+$/.test(k))), "에셋 선택");
+    GEN_READY = true; drawSlots();
+  }
+  comfyStatus(); pollJob();
+}
+function drawSlots() {
+  const box = $("slots"); box.replaceChildren();
+  SLOTS.forEach((s, i) => {
+    const d = el("div", "slot");
+    d.append(el("div", "id", "image " + (i + 1) + (s.length > 1 ? " (시트 " + s.length + "장)" : "")));
+    const row = el("div", "row wrap");
+    s.forEach((id, j) => {
+      const ch = el("div", "chip"); const u = thumbOf(id);
+      if (u) { const im = el("img"); im.src = u; ch.append(im); }
+      ch.append(el("div", "small", id));
+      const x = el("button", null, "빼기"); x.onclick = () => { s.splice(j, 1); if (!s.length) SLOTS.splice(i, 1); drawSlots(); };
+      ch.append(x); row.append(ch);
+    });
+    d.append(row);
+    const ctl = el("div", "row wrap");
+    const up = el("button", null, "위로"); up.disabled = i === 0; up.onclick = () => { [SLOTS[i - 1], SLOTS[i]] = [SLOTS[i], SLOTS[i - 1]]; drawSlots(); };
+    const dn = el("button", null, "아래로"); dn.disabled = i === SLOTS.length - 1; dn.onclick = () => { [SLOTS[i + 1], SLOTS[i]] = [SLOTS[i], SLOTS[i + 1]]; drawSlots(); };
+    const sh = el("button", null, "고른 에셋을 이 칸에(시트)"); sh.onclick = () => { const v = $("gasset").value; if (v) { s.push(v); drawSlots(); } };
+    const rm = el("button", null, "칸 삭제"); rm.onclick = () => { SLOTS.splice(i, 1); drawSlots(); };
+    ctl.append(up, dn, sh, rm); d.append(ctl); box.append(d);
+  });
+  if (!SLOTS.length) box.append(el("div", "small", "참조 칸이 비어 있으면 프로젝트 설정(자동)으로 고릅니다."));
+}
+function refsToSlots(refs) { return (refs || []).map(r => Array.isArray(r) ? [...r] : [r]); }
+function buildTake() {
+  const t = {};
+  if ($("grecipe").value) t.recipe = $("grecipe").value;
+  if ($("gqual").value) t.quality = $("gqual").value;
+  const sd = $("gseed").value.trim();
+  if (sd) { if (!/^\d+$/.test(sd)) throw new Error("seed는 숫자만 넣을 수 있습니다"); t.seed = Number(sd); }
+  if (SLOTS.length) t.refs = SLOTS.map(s => s.length === 1 ? s[0] : {sheet: [...s]});
+  const p = $("gprompt").value.trim(); if (p) t.prompt = p;
+  return t;
+}
+function target() {
+  const project = $("gproj").value, shot = $("gshot").value;
+  if (!project || !shot) throw new Error("프로젝트와 샷을 고르세요");
+  return {project, shot};
+}
+$("gproj").onchange = fillShots;
+$("gadd").onclick = () => { const v = $("gasset").value; if (v) { SLOTS.push([v]); drawSlots(); } };
+$("gauto").onclick = async () => {
+  try {
+    const t = {}; if ($("grecipe").value) t.recipe = $("grecipe").value;
+    const r = await post("/api/compile", {...target(), take: t});
+    SLOTS = refsToSlots(r.refs); $("gprompt").value = r.auto_prompt; drawSlots();
+    msg("자동 초안을 채웠습니다. 참조: " + r.refs_source + (r.warnings.length ? "\n경고: " + r.warnings.join("\n") : ""));
+  } catch (e) { msg(e.message, true); }
+};
+$("gcheck").onclick = async () => {
+  try {
+    const r = await post("/api/compile", {...target(), take: buildTake()});
+    msg("확인 통과. 레시피 " + r.recipe + ", 참조 " + r.refs.length + "칸(" + r.refs_source + "), 프롬프트 " + r.prompt_source + (r.warnings.length ? "\n경고: " + r.warnings.join("\n") : "") + "\n\n실제로 들어갈 프롬프트:\n" + r.prompt);
+  } catch (e) { msg(e.message, true); }
+};
+$("grun").onclick = async () => {
+  try {
+    const n = Number($("gcount").value) || 1;
+    const r = await post("/api/run", {...target(), take: buildTake(), count: n});
+    msg(r.count + "장 생성을 시작했습니다."); $("gout").replaceChildren(); startPoll();
+  } catch (e) { msg(e.message, true); }
+};
+function startPoll() { clearInterval(POLL); POLL = setInterval(pollJob, 2000); pollJob(); }
+async function pollJob() {
+  let j; try { j = await getJson("/api/job"); } catch (e) { return; }
+  if (j.running) {
+    $("gstat").textContent = "생성 중 " + (j.index + 1) + "/" + j.count + " (" + j.project + " / " + j.shot + ")";
+    $("grun").disabled = true; if (!POLL) startPoll(); return;
+  }
+  clearInterval(POLL); POLL = null; $("grun").disabled = false;
+  if (!j.count) { $("gstat").textContent = ""; return; }
+  $("gstat").textContent = "끝남: " + j.done.length + "/" + j.count + "장";
+  if (j.error) msg("오류: " + j.error, true);
+  if (j.done.length) {
+    try {
+      const all = await getJson("/api/items?project=" + encodeURIComponent(j.project) + "&shot=" + encodeURIComponent(j.shot));
+      $("gout").replaceChildren(...all.filter(x => j.done.includes(x.id)).sort((a, b) => b.id - a.id).map(itemCard));
+    } catch (e) { msg(e.message, true); }
+  }
+}
+async function toGen(x) {
+  await show("gen");
+  $("gproj").value = PROJECTS.some(p => p.id === x.project) ? x.project : ""; fillShots();
+  $("gshot").value = x.shot;
+  $("grecipe").value = RECIPES.some(r => r.name === x.recipe) ? x.recipe : "";
+  $("gqual").value = typeof x.quality === "string" ? x.quality : "";
+  $("gseed").value = x.seed != null ? String(x.seed) : "";
+  $("gprompt").value = x.prompt || "";
+  SLOTS = refsToSlots(x.refs); drawSlots();
+  msg("#" + x.id + "의 조건을 가져왔습니다. 바꿀 것만 고친 뒤 생성하세요. 같은 seed면 같은 그림이 나옵니다.");
+}
+async function show(t) {
+  const P = {assets: "pa", items: "pi", gen: "pg"};
+  for (const k in P) $(P[k]).hidden = k !== t;
   for (const b of document.querySelectorAll("nav button")) b.classList.toggle("on", b.dataset.t === t);
   location.hash = t;
-  if (t === "items") loadItems(); else loadAssets();
+  if (t === "items") await loadItems(); else if (t === "gen") await genInit(); else await loadAssets();
 }
 for (const b of document.querySelectorAll("nav button")) b.onclick = () => show(b.dataset.t);
-show(location.hash === "#items" ? "items" : "assets");
+show(["items", "gen"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "assets");
 </script>
 </body>
 </html>

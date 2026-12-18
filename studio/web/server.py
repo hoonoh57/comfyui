@@ -1,28 +1,39 @@
 """StrataStudio web screen (roadmap W0). The screen calls only this app API; engines stay behind it.
-Run: python studio/web/server.py [--data DIR] [--port 8199], then open http://127.0.0.1:8199"""
+Run: python studio/web/server.py [--data DIR] [--port 8199] [--comfy URL], then open http://127.0.0.1:8199
+Generation (W0 part 3) still uses the ComfyUI server (executor); E1 swaps it for headless behind this API."""
 import argparse
+import asyncio
 import json
 import sys
+import threading
 from pathlib import Path
 
 from aiohttp import web
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from studio.executor import ExecError, Items  # noqa: E402
+from studio import executor  # noqa: E402
+from studio.executor import ComfyClient, ExecError, Items  # noqa: E402
+from studio.recipes import RECIPE_ROOT  # noqa: E402
 from studio.registry import AssetError, Registry, default_data_dir  # noqa: E402
+from studio.vml import VmlError, compile_shot  # noqa: E402
 
 STATIC = Path(__file__).resolve().parent / "static"
 FILE_ROOTS = ("assets", "items")  # only these data folders are served to the browser
 ITEM_KEYS = ("id", "project", "shot", "kind", "recipe", "seed", "status", "file", "seconds",
              "selected", "note", "error", "created")
+TAKE_KEYS = ("recipe", "refs", "prompt", "prompt_append", "seed", "quality")
+MAX_COUNT = 8
+
+
+def ref_ids(refs):
+    return [r.get("asset_id") or [s.get("asset_id") for s in r.get("sheet") or []] for r in refs or []]
 
 
 def item_view(x):
     d = {k: x.get(k) for k in ITEM_KEYS}
     c = x.get("compiled") or {}
     d["prompt"] = c.get("prompt") or ""
-    d["refs"] = [r.get("asset_id") or [s.get("asset_id") for s in r.get("sheet") or []]
-                 for r in c.get("refs") or []]
+    d["refs"] = ref_ids(c.get("refs"))
     d["quality"] = c.get("quality")
     return d
 
@@ -31,10 +42,110 @@ def bad(msg, status=400):
     return web.json_response({"errors": [msg]}, status=status)
 
 
-def make_app(data_dir=None):
+def vml_bad(e):
+    return web.json_response({"errors": e.errors, "warnings": e.warnings}, status=400)
+
+
+async def read_json(request):
+    try:
+        body = await request.json()
+    except ValueError:
+        return None, bad("body must be JSON")
+    if not isinstance(body, dict):
+        return None, bad("body must be a JSON object")
+    return body, None
+
+
+def take_of(body):
+    t = body.get("take")
+    if t is None:
+        t = {}
+    if not isinstance(t, dict):
+        raise ValueError("take must be a JSON object")
+    t = {k: v for k, v in t.items() if k in TAKE_KEYS}
+    s = t.get("seed")
+    if "seed" in t and (isinstance(s, bool) or not isinstance(s, int) or s < 0):
+        raise ValueError("seed must be a non-negative integer")
+    return t
+
+
+def project_shot(body):
+    p, s = body.get("project"), body.get("shot")
+    if not (isinstance(p, str) and p and isinstance(s, str) and s):
+        raise ValueError("project and shot are required")
+    return p, s
+
+
+def alive(client):
+    try:
+        client._req("/system_stats")
+        return True
+    except Exception:
+        return False
+
+
+def list_projects(data):
+    reg = Registry(data)
+    try:
+        out = []
+        for (pid,) in reg.db.execute("SELECT id FROM project ORDER BY id").fetchall():
+            doc = reg.load_project(pid)
+            shots = [{"id": sh.get("id"), "scene": sc.get("id")}
+                     for sc in doc.get("scenes") or [] if isinstance(sc, dict)
+                     for sh in sc.get("shots") or [] if isinstance(sh, dict)]
+            out.append({"id": pid, "shots": shots})
+        return out
+    finally:
+        reg.close()
+
+
+def list_recipes():
+    out = []
+    for p in sorted(Path(RECIPE_ROOT).glob("*/*/recipe.json")):
+        r = json.loads(p.read_text(encoding="utf-8-sig"))
+        out.append({"name": p.parent.name, "group": p.parent.parent.name, "max_refs": r.get("max_refs"),
+                    "max_refs_limit": r.get("max_refs_limit"), "presets": sorted((r.get("presets") or {}).keys())})
+    return out
+
+
+def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", timeout=1800):
     app = web.Application()
     data = Path(data_dir or default_data_dir()).resolve()
     app["data"] = data
+    app["comfy"] = comfy
+    app["timeout"] = timeout
+    app["client_factory"] = client_factory or (lambda url: ComfyClient(url))
+    job = {"running": False, "project": None, "shot": None, "count": 0, "index": 0, "done": [], "error": None}
+    app["job"] = job
+
+    def do_compile(project, shot, take):
+        reg = Registry(data)
+        try:
+            return compile_shot(reg.load_project(project), shot, reg, take or None)
+        finally:
+            reg.close()
+
+    def work(project, shot, take, count, client):
+        reg = None
+        try:
+            reg = Registry(data)
+            for i in range(count):
+                t = dict(take)
+                if "seed" in t:
+                    t["seed"] = take["seed"] + i
+                job["index"] = i
+                try:
+                    r = executor.run_take(reg, project, shot, t or None, client=client, timeout=app["timeout"])
+                except Exception as e:
+                    job["error"] = ("%s: %s" % (type(e).__name__, e))[:2000]
+                    break
+                job["done"].append(r["id"])
+        except Exception as e:
+            job["error"] = ("%s: %s" % (type(e).__name__, e))[:2000]
+        finally:
+            if reg:
+                reg.close()
+            job["running"] = False
 
     async def index(request):
         return web.FileResponse(STATIC / "index.html")
@@ -62,12 +173,9 @@ def make_app(data_dir=None):
 
     async def item_patch(request):
         iid = int(request.match_info["id"])
-        try:
-            body = await request.json()
-        except ValueError:
-            return bad("body must be JSON")
-        if not isinstance(body, dict):
-            return bad("body must be a JSON object")
+        body, err = await read_json(request)
+        if err:
+            return err
         kw = {}
         if "note" in body:
             if not isinstance(body["note"], str):
@@ -91,6 +199,65 @@ def make_app(data_dir=None):
             it.close()
         return web.json_response(res)
 
+    async def projects(request):
+        return web.json_response(list_projects(data))
+
+    async def recipes(request):
+        return web.json_response(list_recipes())
+
+    async def compile_(request):
+        body, err = await read_json(request)
+        if err:
+            return err
+        try:
+            project, shot = project_shot(body)
+            res = do_compile(project, shot, take_of(body))
+        except VmlError as e:
+            return vml_bad(e)
+        except (AssetError, ValueError) as e:
+            return bad(str(e))
+        return web.json_response({"recipe": res.get("recipe"), "refs": ref_ids(res["refs"]),
+                                  "refs_source": res["refs_source"], "prompt": res["prompt"],
+                                  "prompt_source": res["prompt_source"], "auto_prompt": res["auto_prompt"],
+                                  "params": res["params"], "quality": res.get("quality"),
+                                  "warnings": res["warnings"]})
+
+    async def run(request):
+        body, err = await read_json(request)
+        if err:
+            return err
+        if job["running"]:
+            return bad("already generating (%s / %s)" % (job["project"], job["shot"]), 409)
+        count = body.get("count", 1)
+        if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= MAX_COUNT:
+            return bad("count must be 1..%d" % MAX_COUNT)
+        try:
+            project, shot = project_shot(body)
+            take = take_of(body)
+            do_compile(project, shot, take)
+        except VmlError as e:
+            return vml_bad(e)
+        except (AssetError, ValueError) as e:
+            return bad(str(e))
+        client = app["client_factory"](app["comfy"])
+        if not await asyncio.get_running_loop().run_in_executor(None, alive, client):
+            return bad("ComfyUI is not running at %s (start ComfyUI first)" % app["comfy"], 503)
+        if job["running"]:
+            return bad("already generating (%s / %s)" % (job["project"], job["shot"]), 409)
+        job.update(running=True, project=project, shot=shot, count=count, index=0, done=[], error=None)
+        threading.Thread(target=work, args=(project, shot, take, count, client), daemon=True).start()
+        return web.json_response({"started": True, "count": count})
+
+    async def job_get(request):
+        d = dict(job)
+        d["done"] = list(job["done"])
+        return web.json_response(d)
+
+    async def comfy_get(request):
+        client = app["client_factory"](app["comfy"])
+        ok = await asyncio.get_running_loop().run_in_executor(None, alive, client)
+        return web.json_response({"alive": ok, "url": app["comfy"]})
+
     async def files(request):
         p = (data / request.match_info["rel"]).resolve()
         if not p.is_file() or not any((data / r) in p.parents for r in FILE_ROOTS):
@@ -101,6 +268,12 @@ def make_app(data_dir=None):
     app.router.add_get("/api/assets", assets)
     app.router.add_get("/api/items", items)
     app.router.add_patch(r"/api/items/{id:\d+}", item_patch)
+    app.router.add_get("/api/projects", projects)
+    app.router.add_get("/api/recipes", recipes)
+    app.router.add_post("/api/compile", compile_)
+    app.router.add_post("/api/run", run)
+    app.router.add_get("/api/job", job_get)
+    app.router.add_get("/api/comfy", comfy_get)
     app.router.add_get("/files/{rel:.+}", files)
     return app
 
@@ -109,9 +282,12 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="studio-web")
     ap.add_argument("--data", help="data dir (default: STUDIO_DATA or E:\\video\\studio_data)")
     ap.add_argument("--port", type=int, default=8199)
+    ap.add_argument("--comfy", default="http://127.0.0.1:8188")
+    ap.add_argument("--timeout", type=int, default=1800)
     args = ap.parse_args(argv)
     print("StrataStudio web: http://127.0.0.1:%d (close this window to stop)" % args.port)
-    web.run_app(make_app(args.data), host="127.0.0.1", port=args.port, print=None)
+    web.run_app(make_app(args.data, comfy=args.comfy, timeout=args.timeout), host="127.0.0.1",
+                port=args.port, print=None)
 
 
 if __name__ == "__main__":
