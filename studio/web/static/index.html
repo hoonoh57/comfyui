@@ -15,7 +15,7 @@ button.primary{background:#4a7bd0;color:#fff;border:0;padding:5px 16px;border-ra
 button.primary:disabled{background:#555}
 .bar{display:flex;gap:10px;align-items:center;padding:10px 16px;background:#181818;flex-wrap:wrap}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;padding:16px 0}
-#agrid,#igrid{padding:16px}
+#agrid,#igrid,#bgrid{padding:16px}
 .card{background:#2a2a2a;border-radius:6px;padding:8px;border:2px solid transparent}
 .card.sel{border-color:#e0b040}
 .card img{width:100%;height:220px;object-fit:contain;background:#000;cursor:zoom-in}
@@ -33,11 +33,14 @@ textarea{width:100%;box-sizing:border-box;height:48px;margin-top:4px;background:
 .chip img{width:100%;height:100px;object-fit:contain;background:#000}
 #gcomfy.on{color:#7d7}
 #gcomfy.off{color:#f77}
+.nogen{height:220px;display:flex;align-items:center;justify-content:center;background:#333;color:#ccc;font-size:18px}
+.desc,.goal,.script{font-size:13px;white-space:pre-wrap;margin-top:4px}
+.desc{color:#d7d7d7}.goal{color:#96c8ff}.script{color:#ffd264}
 </style>
 </head>
 <body>
 <header><h1>StrataStudio</h1>
-<nav><button data-t="assets">에셋</button> <button data-t="items">결과</button> <button data-t="gen">생성</button></nav></header>
+<nav><button data-t="assets">에셋</button> <button data-t="items">결과</button> <button data-t="gen">생성</button> <button data-t="board">스토리보드</button></nav></header>
 <section id="pa">
 <div class="bar"><select id="kind"><option value="">전체 종류</option></select>
 <label><input type="checkbox" id="all"> 모든 버전</label><span id="acount"></span></div>
@@ -63,6 +66,11 @@ seed <input id="gseed" size="17" placeholder="비우면 무작위">
 <div><h3>프롬프트 (비우면 자동 문장)</h3><textarea id="gprompt"></textarea>
 <div id="gmsg"></div><div class="grid" id="gout"></div></div>
 </div>
+</section>
+<section id="pb" hidden>
+<div class="bar"><select id="blist"></select><select id="bgroup"></select>
+<button id="breload">새로 고침</button><span id="bstat"></span></div>
+<div class="grid" id="bgrid"></div>
 </section>
 <script>
 const $ = id => document.getElementById(id);
@@ -137,6 +145,22 @@ function itemCard(x) {
   row2.append(b, m); c.append(row2);
   const g = el("button", null, "이 조건으로 생성 탭에"); g.onclick = () => toGen(x);
   const row3 = el("div", "row"); row3.append(g); c.append(row3);
+  const pd = el("details"); pd.append(el("summary", "small", "에셋으로 승격"));
+  if (x.status === "done") {
+    const pk = el("select"); for (const k of ["char", "outfit", "place", "prop", "style"]) { const o = el("option", null, k); o.value = k; pk.append(o); }
+    const pn = el("input"); pn.placeholder = "이름 (영문 소문자, 숫자, _ -)"; pn.size = 18;
+    const pr = el("select"); for (const k of ["full", "face", "front", "side", "back", "detail"]) { const o = el("option", null, k); o.value = k; pr.append(o); }
+    const pc = el("textarea"); pc.placeholder = "설명(canon, 영어 권장): 프롬프트에 들어갈 외형 설명";
+    const pb = el("button", null, "승격"), pm = el("div", "small");
+    pb.onclick = async () => {
+      try {
+        const a = await post("/api/items/" + x.id + "/promote", {asset_id: "@" + pk.value + ":" + pn.value.trim(), role: pr.value, canon: pc.value.trim()});
+        pm.className = "small"; pm.textContent = "등록됨: " + a.asset.id + (a.warnings.length ? " (경고: " + a.warnings.join(", ") + ")" : ""); GEN_READY = false;
+      } catch (e) { pm.className = "fail"; pm.textContent = e.message; }
+    };
+    const r1 = el("div", "row wrap"); r1.append(pk, pn, pr); pd.append(r1, pc, pb, pm);
+  } else pd.append(el("div", "small", "완료된 그림만 승격할 수 있습니다."));
+  c.append(pd);
   return c;
 }
 function drawItems() {
@@ -262,15 +286,47 @@ async function toGen(x) {
   SLOTS = refsToSlots(x.refs); drawSlots();
   msg("#" + x.id + "의 조건을 가져왔습니다. 바꿀 것만 고친 뒤 생성하세요. 같은 seed면 같은 그림이 나옵니다.");
 }
+let BOARDS = [];
+async function boardInit() {
+  try { BOARDS = await getJson("/api/boards"); } catch (e) { $("bgrid").replaceChildren(el("div", "err", "불러오지 못함: " + e.message)); return; }
+  const cur = $("blist").value; $("blist").replaceChildren();
+  for (const b of BOARDS) { const o = el("option", null, b.title + " (" + b.count + ")"); o.value = b.key; $("blist").append(o); }
+  if (BOARDS.some(b => b.key === cur)) $("blist").value = cur;
+  fillGroups(); await loadBoard();
+}
+function fillGroups() { const b = BOARDS.find(x => x.key === $("blist").value); opts($("bgroup"), b ? b.groups : [], "전체 묶음"); }
+async function loadBoard() {
+  const key = $("blist").value, g = $("bgrid");
+  if (!key) { g.replaceChildren(el("div", "small", "목록 파일이 없습니다.")); $("bstat").textContent = ""; return; }
+  const q = new URLSearchParams({key}); if ($("bgroup").value) q.set("group", $("bgroup").value);
+  let a; try { a = await getJson("/api/board?" + q); } catch (e) { g.replaceChildren(el("div", "err", e.message)); return; }
+  $("bstat").textContent = "완료 " + a.done + "/" + a.count;
+  g.replaceChildren(...a.cells.map(boardCard));
+}
+function boardCard(c) {
+  const d = el("div", "card" + (c.item && c.item.selected ? " sel" : ""));
+  if (c.item && c.item.file) { const i = el("img"); i.src = fileUrl(c.item.file); i.loading = "lazy"; i.onclick = () => window.open(i.src); d.append(i); }
+  else d.append(el("div", "nogen", "미생성"));
+  const label = c.heading || [c.group, c.title].filter(Boolean).join(" · ");
+  d.append(el("div", "id", c.name + (label ? "  " + label : "")));
+  for (const k of ["desc", "goal", "script"]) if (c[k]) d.append(el("div", k, String(c[k])));
+  if (c.item) {
+    d.append(el("div", "small", "#" + c.item.id + " · seed " + c.item.seed + (c.item.seconds != null ? " · " + c.item.seconds + "초" : "")));
+    if (c.item.note) d.append(el("div", "small", "메모: " + c.item.note));
+    const b = el("button", null, "이 조건으로 생성 탭에"); b.onclick = () => toGen(c.item); d.append(b);
+  }
+  return d;
+}
+$("blist").onchange = () => { fillGroups(); loadBoard(); }; $("bgroup").onchange = loadBoard; $("breload").onclick = boardInit;
 async function show(t) {
-  const P = {assets: "pa", items: "pi", gen: "pg"};
+  const P = {assets: "pa", items: "pi", gen: "pg", board: "pb"};
   for (const k in P) $(P[k]).hidden = k !== t;
   for (const b of document.querySelectorAll("nav button")) b.classList.toggle("on", b.dataset.t === t);
   location.hash = t;
-  if (t === "items") await loadItems(); else if (t === "gen") await genInit(); else await loadAssets();
+  if (t === "items") await loadItems(); else if (t === "gen") await genInit(); else if (t === "board") await boardInit(); else await loadAssets();
 }
 for (const b of document.querySelectorAll("nav button")) b.onclick = () => show(b.dataset.t);
-show(["items", "gen"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "assets");
+show(["items", "gen", "board"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "assets");
 </script>
 </body>
 </html>

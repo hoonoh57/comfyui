@@ -13,7 +13,9 @@ from aiohttp import web
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from studio import executor  # noqa: E402
+from studio import batch as batchmod  # noqa: E402
 from studio.executor import ComfyClient, ExecError, Items  # noqa: E402
+from studio.promote import promote as promote_item  # noqa: E402
 from studio.recipes import RECIPE_ROOT  # noqa: E402
 from studio.registry import AssetError, Registry, default_data_dir  # noqa: E402
 from studio.vml import VmlError, compile_shot  # noqa: E402
@@ -24,6 +26,22 @@ ITEM_KEYS = ("id", "project", "shot", "kind", "recipe", "seed", "status", "file"
              "selected", "note", "error", "created")
 TAKE_KEYS = ("recipe", "refs", "prompt", "prompt_append", "seed", "quality")
 MAX_COUNT = 8
+REPO_LISTS = Path(__file__).resolve().parents[1] / "tests"
+
+
+def find_lists(data):
+    """Batch list files the board can show: data dir *.json, */*.json and repo studio/tests/*.json."""
+    cands = [("data", p, p.relative_to(data).as_posix()) for p in sorted(data.glob("*.json"))]
+    cands += [("data", p, p.relative_to(data).as_posix()) for p in sorted(data.glob("*/*.json"))]
+    cands += [("repo", p, "tests/" + p.name) for p in sorted(REPO_LISTS.glob("*.json"))]
+    out = {}
+    for where, p, rel in cands:
+        try:
+            doc = batchmod.load_list(p)
+        except Exception:
+            continue
+        out["%s:%s" % (where, rel)] = (p, doc)
+    return out
 
 
 def ref_ids(refs):
@@ -261,6 +279,71 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
         ok = await asyncio.get_running_loop().run_in_executor(None, alive, client)
         return web.json_response({"alive": ok, "url": app["comfy"]})
 
+    async def item_promote(request):
+        iid = int(request.match_info["id"])
+        body, err = await read_json(request)
+        if err:
+            return err
+        aid = body.get("asset_id")
+        if not isinstance(aid, str) or not aid:
+            return bad("asset_id is required (@kind:name)")
+        role = body.get("role") or "full"
+        canon = body.get("canon")
+        if canon is not None and not isinstance(canon, str):
+            return bad("canon must be text")
+        it = Items(data)
+        try:
+            try:
+                it.get(iid)
+            except ExecError as e:
+                return bad(str(e), 404)
+        finally:
+            it.close()
+        reg = Registry(data)
+        try:
+            res = promote_item(reg, iid, aid, role, canon or None, None)
+        except (AssetError, ExecError) as e:
+            return bad(str(e))
+        finally:
+            reg.close()
+        for v in res["asset"]["views"]:
+            v.pop("path", None)
+        return web.json_response(res)
+
+    async def boards(request):
+        out = []
+        for key, (p, doc) in find_lists(data).items():
+            out.append({"key": key, "id": doc["id"], "title": doc.get("title") or doc["id"],
+                        "count": len(doc["_entries"]),
+                        "groups": sorted({e.get("group") for e in doc["_entries"] if e.get("group")})})
+        return web.json_response(out)
+
+    async def board_get(request):
+        key = request.query.get("key") or ""
+        found = find_lists(data).get(key)
+        if not found:
+            return bad("list not found: %s" % key, 404)
+        p, doc = found
+        try:
+            js = batchmod.jobs(doc, None, request.query.get("group") or None)
+        except ValueError as e:
+            return bad(str(e))
+        reg = Registry(data)
+        try:
+            idx = batchmod.done_index(reg)
+        finally:
+            reg.close()
+        cells = []
+        for j in js:
+            e = j["entry"]
+            x = batchmod.find_done(idx, j)
+            cells.append({"name": j["name"], "group": e.get("group"), "title": e.get("title"),
+                          "heading": e.get("heading"), "desc": e.get("desc"), "goal": e.get("goal"),
+                          "script": e.get("script"), "seed": j["seed"], "item": item_view(x) if x else None})
+        return web.json_response({"key": key, "id": doc["id"], "title": doc.get("title") or doc["id"],
+                                  "count": len(cells), "done": sum(1 for c in cells if c["item"]),
+                                  "cells": cells})
+
     async def files(request):
         p = (data / request.match_info["rel"]).resolve()
         if not p.is_file() or not any((data / r) in p.parents for r in FILE_ROOTS):
@@ -277,6 +360,9 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
     app.router.add_post("/api/run", run)
     app.router.add_get("/api/job", job_get)
     app.router.add_get("/api/comfy", comfy_get)
+    app.router.add_post(r"/api/items/{id:\d+}/promote", item_promote)
+    app.router.add_get("/api/boards", boards)
+    app.router.add_get("/api/board", board_get)
     app.router.add_get("/files/{rel:.+}", files)
     return app
 
