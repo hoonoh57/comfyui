@@ -1,4 +1,4 @@
-# StrataStudio 앱 설계 (APP_PLAN.md) - 2026-12-18 개정 5 (레시피 + 에셋 레지스트리 + VML + 실험 모드 + 시트 합성)
+# StrataStudio 앱 설계 (APP_PLAN.md) - 2026-12-18 개정 6 (레시피 + 에셋 레지스트리 + VML + 실험 모드 + 시트 합성 + UI 전용 운영 목표)
 
 ## 0. 세션 규칙 (최우선)
 - 새 세션은 이 문서의 0장과 8장(현재 단계)을 읽고 시작한다. 일관성 구조는 VML_SPEC.md, 기술 세부는 SESSION_NEXT.md를 참고한다.
@@ -19,6 +19,7 @@
 - 일관성은 참조 이미지 n개를 받는 모델과 에셋 ID 구조로 보장한다(VML_SPEC.md).
 - 생성 방법과 모델은 하드코딩하지 않는다. 결과가 나쁘면 레시피나 모델을 바꿔 다시 생성할 수 있어야 하고, 작업이 멈추면 안 된다.
 - 자동 컴파일(참조 선택, 역할 문장)은 초안이다. 개발 기간(실험 모드)에는 사람이 참조 에셋을 고르고(모델 한도까지, Qwen 2.1은 10장) 프롬프트를 고쳐 최적 결과를 찾는다. 결과와 방법은 item에 쌓고, 검증된 방법은 prompt_style 새 버전이나 레시피 기본값으로 박제한다(8-6).
+- 운영 목표(개정 6): 개발이 끝나면 사람(웹 화면)과 LLM(HTTP API)이 ComfyUI, PowerShell, 다른 도구 없이 참조 이미지 선택과 프롬프트만으로 최선의 결과를 만들고 검증한다. ComfyUI 실행과 상태, 메모리 확인, 대기열은 앱이 백그라운드에서 맡는다. 개발 중에는 ComfyUI 화면과 PowerShell을 확인용으로 쓴다(8-6).
 
 ## 2. 하지 않는 것 (이 문서를 고치기 전까지)
 - StrataDisk 엔진(__init__.py, generic.py)과 검증된 워크플로 내부 수정
@@ -70,11 +71,11 @@
 | M3 | 키프레임 생성 연결 (컴파일 -> ComfyUI 실행 -> item 저장 -> 에셋 승격) + 실험 모드(참조 직접 선택 최대 max_refs_limit, 프롬프트 수정) | shot 1개의 키프레임이 VML로 생성됨. 수동 refs와 수동 프롬프트로도 생성되고 compiled에 출처가 기록됨 |
 | M4 | 영상 생성 연결 (키프레임을 가이드로) | shot 1개의 초안 영상 |
 | M5 | 최종 업스케일 (16:9, 9:16, 1K~4K 기본, 사용자 크기 가능) | 고른 clip이 한 번에 최종 파일이 됨 |
-| M6 | 웹 화면 CRUD (에셋, VML, 결과) | 브라우저에서 전부 됨 |
-| M7 | 에이전트용 API 문서 | 에이전트가 문서만 보고 전체 과정 수행 |
+| M6 | 웹 화면(에셋 등록, 참조 선택과 순서, 프롬프트 편집과 자동 초안, 생성, 비교, 판정, 재현, 승격) + 백그라운드화(ComfyUI 시작과 상태, 메모리 확인, 대기열과 진행 표시, 실패 이유 표시) | 사람이 브라우저만으로 에셋 등록부터 생성, 판정, 재현, 승격까지 한다. PowerShell과 ComfyUI 화면을 열지 않는다 |
+| M7 | LLM(에이전트)용 HTTP API와 문서 | LLM이 문서와 API만으로 이미지 선택, 프롬프트, 생성, 결과 그림과 입력 기록 확인, 판정까지 수행한다 |
 
 ## 8. 현재 단계
-- M3 진행 중 (2026-12-18). 개정 4로 실험 모드 방향을 정했다(8-6): 자동 컴파일은 초안이고, 사람이 참조 에셋(최대 10장)과 프롬프트를 고쳐 최적을 찾고, 검증된 방법을 박제한다. 개정 5로 Pillow 사용(시트 합성)과 recipe sheet 항목을 추가했다.
+- M3 진행 중 (2026-12-18). 개정 4로 실험 모드 방향을 정했다(8-6): 자동 컴파일은 초안이고, 사람이 참조 에셋(최대 10장)과 프롬프트를 고쳐 최적을 찾고, 검증된 방법을 박제한다. 개정 5로 Pillow 사용(시트 합성)과 recipe sheet 항목을 추가했다. 개정 6으로 운영 목표(개발 뒤 UI와 API만으로 운영, ComfyUI와 PowerShell은 개발 중 확인용, 백그라운드화)를 1장, 7장(M6, M7), 8-6에 적었다.
 - M3에서 끝난 것(코드 시험은 모두 임시 폴더):
   - keyframe_qwen21 레시피 등록(API 내보내기, refine_prompt false 고정, 칸 12개 검사 통과)과 컴파일러 roles_v1 역할 문장. 커밋 2ce0d5e.
   - 실험 모드 컴파일: take.refs(수동, 최대 max_refs_limit 10, 수동 sheet), take.prompt / prompt_file / prompt_append, compiled에 refs_source, prompt_source, auto_prompt. CLI compile에 --take-file, --prompt-file, --prompt-append, --out. recipe에 max_refs_limit 10, ref_slots. test_m1 29개, test_m3 29개 통과(실측). 커밋 7f781a1.
@@ -88,7 +89,7 @@
   - 박제 후보: 수동 방식 두 가지(얼굴 + 시트 2장 + 성공 프롬프트 = item 1, 얼굴 + 복장 + 장소 3장 = item 4). 3장 방식은 시트가 필요 없고 배경이 정확하지만 약 20초 더 걸린다.
   - 승격(item -> 에셋): studio/promote.py와 CLI item-promote <item id> @<kind>:<name> [--role full] [--canon] [--tag]. done item의 그림을 새 에셋 v1로 복사하고, source에 item, project, shot, recipe, seed, prompt_id, refs, refs_source, prompt_source를 남긴다. item은 바꾸지 않는다. 같은 이름은 거부한다(8-3). test_promote 26개 통과(실측). 커밋 0a68629. 실제 승격(2026-12-18): item 4 -> @char:minho_lab@v1(full, 태그 m3 promoted, canon은 인물, 복장, 장비, 표정만 적고 조명 색은 적지 않음), source item 4, seed 787881902339618, refs @char:minho@v2 / @outfit:grey_work@v2 / @place:lab_night@v2, 그림 896x1184로 item 4와 픽셀 같음, warnings 0(실측). 실제 DB는 에셋 8개, item 4개.
 - M3 남은 순서: (1) 승격 에셋 @char:minho_lab을 참조로 넣어 1장 생성(승격 경로를 끝까지 확인) (2) VML_SPEC 5장(실험 모드), 6장(M2 결과) 반영 (3) lab_night canon v3 또는 roles_v1 장소 문장 수정 여부 결정(8-3) (4) 장 마감 뒤 RAM 여유가 클 때 같은 생성으로 샘플링 속도 비교(8-3). (1)과 (2)가 끝나면 M3 완료 판정을 하고, 박제(item 1 또는 item 4 방식을 레시피 기본값이나 prompt_style 새 버전으로)를 정한다. 생성 시험은 장중에도 1장씩 해도 된다(9장, 2026-12-18 사용자 결정). 생성 상자는 RAM 여유 1.0GB 미만이면 멈춘다(8-3).
-- 지금까지 커밋: M1 코드 65beb1b, VML_SPEC 초안 2 53464f4, M2 준비 6045939, M2 결과 5fc250c, M3 1부 2ce0d5e, 개정 4 84b23e6, M3 2부(실험 모드 컴파일) 7f781a1, M3 예제 020a35b, 개정 5 c90ae91, M3 3부(실행기) 563fd67, 중간 기록 59ab8dc, 첫 생성 기록 742ef1f, 자동 비교 기록 8a53f82, ref_slots 확인 기록 2e0bf9f, M3 4부(승격) 0a68629, 세션 마감 기록(이 커밋, push함).
+- 지금까지 커밋: M1 코드 65beb1b, VML_SPEC 초안 2 53464f4, M2 준비 6045939, M2 결과 5fc250c, M3 1부 2ce0d5e, 개정 4 84b23e6, M3 2부(실험 모드 컴파일) 7f781a1, M3 예제 020a35b, 개정 5 c90ae91, M3 3부(실행기) 563fd67, 중간 기록 59ab8dc, 첫 생성 기록 742ef1f, 자동 비교 기록 8a53f82, ref_slots 확인 기록 2e0bf9f, M3 4부(승격) 0a68629, 세션 마감 기록 e5c4151, 개정 6 운영 목표(이 커밋, push함).
 - CLI: E:\video\comfyui\python_embeded\python.exe studio\cli.py -h (데이터 폴더 기본값 E:\video\studio_data, --data나 STUDIO_DATA로 변경). 시험: python studio\test_m1.py, python studio\test_m3.py, python studio\test_exec.py, python studio\test_promote.py (임시 폴더만 씀)
 - 수동 컴파일 예: studio\cli.py compile M3_lab S01-01 --take-file studio\examples\M3_lab_take_m2.json --prompt-file studio\examples\M3_lab_S01-01.prompt.txt --out E:\video\studio_data\m3\compiled_manual.json
 - 생성 예: studio\cli.py run M3_lab S01-01 --take-file studio\examples\M3_lab_take_m2.json --prompt-file studio\examples\M3_lab_S01-01.prompt.txt (결과 E:\video\studio_data\items\M3_lab\S01-01\<item id>.png, 목록 studio\cli.py items --shot S01-01, 판정 studio\cli.py item-note <id> --note "..." --selected 1). M2 성공 seed로 만들려면 --take-file E:\video\studio_data\m3\take_m2_seed19.json(저장소 밖, seed 786837016766766). 자동 방식은 studio\cli.py run M3_lab S01-01. 참조 3장 방식은 --take-file E:\video\studio_data\m3\take_refs3.json --prompt-file E:\video\studio_data\m3\refs3.prompt.txt(저장소 밖).
@@ -173,6 +174,9 @@
 - 노하우 기록과 박제: item.compiled에 refs_source, prompt_source, auto_prompt, 최종 prompt를 남기고 사용자가 note와 selected로 판정한다. 반복해서 좋은 방법은 prompt_style 새 버전(roles_v2 ...)이나 레시피 기본값으로 박제하고 8장에 기록한다.
 - 시트 합성 규칙(M2 qwen_ref2.png 실측, 2026-12-18, 평균 오차 0.00): 각 그림을 비율 유지로 높이 1024에 맞춤(LANCZOS), 칸 사이 흰색(255,255,255) 16px, 바깥 여백 없음, 순서는 sheet 목록 순서. recipe의 sheet 항목 {"height": 1024, "gap": 16, "gap_color": [255, 255, 255], "resample": "lanczos"}에 둔다. 에셋 그림은 RGBA라 sha는 M2 파일과 달랐지만 픽셀은 같았다(얼굴, 복장, 실측). 합성 전에 RGB로 바꾼다.
 - Pillow는 ComfyUI python(python_embeded)에 들어 있고 위 검사에서 동작했다(실측). 개정 5에서 2장 허용 목록에 넣었다.
+- 운영 목표(2026-12-18 사용자 지시, 개정 6): 개발 뒤에는 사람과 LLM이 ComfyUI, PowerShell, 다른 도구 없이 UI(사람)와 HTTP API(LLM)만으로 이미지 선택과 프롬프트로 최선의 결과를 만들고 검증한다. 개발 중에는 ComfyUI 화면과 PowerShell을 확인용으로 쓴다. M1~M5에서 만드는 CLI와 확인 상자는 개발용이고, 같은 기능을 M6 화면과 M7 API가 부른다.
+- 백그라운드화 대상(개발 뒤 사람이 하지 않는 일): ComfyUI 시작, 상태 확인, 재시작(launcher는 레시피 값), RAM과 VRAM 확인(기준은 8-3), 생성 대기열과 진행 표시, 그림 업로드와 시트 합성, 결과 저장, 실패 이유 표시. 프로젝트와 VML을 등록하지 않고 바로 생성하는 빠른 작업도 된다(내부에서 임시 shot으로 처리, 방식은 M6에서 정한다).
+- 검증 수단(UI와 API 공통): 생성 전에 실제로 보낼 그림과 최종 프롬프트를 보여 준다, 결과를 입력 그림과 나란히 본다, 같은 seed로 한 가지만 바꾼 결과를 비교한다, 판정(selected, note)을 저장한다, 기록된 입력으로 재현한다. 자동 품질 점수(얼굴 닮음 등)는 새 패키지가 필요해 보류한다.
 
 ## 9. 기존 자산과 실측 (상세는 SESSION_NEXT.md)
 - 이미지: workflows/anchor_faceswap_qwen21.json (Qwen Image 2.1, 참조 2장), 장당 약 70-75초 (HANDOFF.md)
