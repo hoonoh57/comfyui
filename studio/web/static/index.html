@@ -4,56 +4,127 @@
 <meta charset="utf-8">
 <title>StrataStudio</title>
 <style>
-body{font-family:"Malgun Gothic",sans-serif;margin:0;background:#1e1e1e;color:#ddd}
-header{padding:10px 16px;background:#111;display:flex;gap:14px;align-items:center}
-h1{font-size:18px;margin:0}
-#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;padding:16px}
-.card{background:#2a2a2a;border-radius:6px;padding:8px}
-.card img{width:100%;height:200px;object-fit:contain;background:#000}
+body{font-family:"Malgun Gothic",sans-serif;margin:0;background:#1e1e1e;color:#ddd;font-size:14px}
+header{padding:10px 16px;background:#111;display:flex;gap:12px;align-items:center}
+h1{font-size:18px;margin:0 8px 0 0}
+nav button{background:#333;color:#ddd;border:0;padding:6px 14px;border-radius:4px;cursor:pointer;font-size:14px}
+nav button.on{background:#4a7bd0;color:#fff}
+.bar{display:flex;gap:12px;align-items:center;padding:10px 16px;background:#181818;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;padding:16px}
+.card{background:#2a2a2a;border-radius:6px;padding:8px;border:2px solid transparent}
+.card.sel{border-color:#e0b040}
+.card img{width:100%;height:220px;object-fit:contain;background:#000;cursor:zoom-in}
 .id{font-weight:bold;margin:6px 0 2px;word-break:break-all}
-.canon{font-size:12px;color:#aaa}
+.small{font-size:12px;color:#aaa;word-break:break-all}
+.fail{color:#f77;font-size:12px;word-break:break-all}
+textarea{width:100%;box-sizing:border-box;height:48px;margin-top:4px;background:#1b1b1b;color:#ddd;border:1px solid #444;font-family:inherit}
+.row{display:flex;gap:8px;align-items:center;margin-top:4px}
 .err{color:#f77;padding:16px}
 </style>
 </head>
 <body>
-<header>
-<h1>StrataStudio</h1><span>에셋</span>
-<select id="kind"><option value="">전체</option></select>
-<label><input type="checkbox" id="all"> 모든 버전</label>
-<span id="count"></span>
-</header>
-<div id="grid"></div>
+<header><h1>StrataStudio</h1>
+<nav><button data-t="assets">에셋</button> <button data-t="items">결과</button></nav></header>
+<section id="pa">
+<div class="bar"><select id="kind"><option value="">전체 종류</option></select>
+<label><input type="checkbox" id="all"> 모든 버전</label><span id="acount"></span></div>
+<div class="grid" id="agrid"></div>
+</section>
+<section id="pi" hidden>
+<div class="bar"><select id="proj"></select><select id="shot"></select>
+<label><input type="checkbox" id="onlysel"> 선택한 것만</label>
+<button id="reload">새로 고침</button><span id="icount"></span></div>
+<div class="grid" id="igrid"></div>
+</section>
 <script>
+const $ = id => document.getElementById(id);
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function fileUrl(f) { return "/files/" + f.split("/").map(encodeURIComponent).join("/"); }
+async function getJson(url, opt) {
+  const r = await fetch(url, opt); const a = await r.json();
+  if (!r.ok) throw new Error((a.errors || ["HTTP " + r.status]).join(", "));
+  return a;
+}
 const KINDS = ["char", "outfit", "place", "prop", "style", "motion", "voice"];
-const kind = document.getElementById("kind"), all = document.getElementById("all");
-const grid = document.getElementById("grid"), count = document.getElementById("count");
-for (const k of KINDS) { const o = document.createElement("option"); o.value = k; o.textContent = k; kind.append(o); }
-function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
-async function load() {
+for (const k of KINDS) { const o = el("option", null, k); o.value = k; $("kind").append(o); }
+async function loadAssets() {
   const q = new URLSearchParams();
-  if (kind.value) q.set("kind", kind.value);
-  if (all.checked) q.set("all", "1");
-  grid.replaceChildren();
-  let r, a;
-  try { r = await fetch("/api/assets?" + q); a = await r.json(); }
-  catch (e) { grid.append(el("div", "err", "서버에 연결하지 못함: " + e)); return; }
-  if (!r.ok) { grid.append(el("div", "err", (a.errors || []).join(", "))); return; }
-  count.textContent = a.length + "개";
+  if ($("kind").value) q.set("kind", $("kind").value);
+  if ($("all").checked) q.set("all", "1");
+  const g = $("agrid"); g.replaceChildren();
+  let a;
+  try { a = await getJson("/api/assets?" + q); } catch (e) { g.append(el("div", "err", "불러오지 못함: " + e.message)); return; }
+  $("acount").textContent = a.length + "개";
   for (const x of a) {
     const c = el("div", "card");
     const v = x.views[0];
-    if (v) {
-      const i = el("img");
-      i.src = "/files/" + v.file.split("/").map(encodeURIComponent).join("/");
-      i.title = "views: " + x.views.map(w => w.role).join(", ");
-      c.append(i);
-    }
+    if (v) { const i = el("img"); i.src = fileUrl(v.file); i.title = "views: " + x.views.map(w => w.role).join(", "); i.onclick = () => window.open(i.src); c.append(i); }
     c.append(el("div", "id", x.id));
-    c.append(el("div", "canon", x.canon + (x.tags.length ? " [" + x.tags.join(", ") + "]" : "")));
-    grid.append(c);
+    c.append(el("div", "small", x.canon + (x.tags.length ? " [" + x.tags.join(", ") + "]" : "")));
+    g.append(c);
   }
 }
-kind.onchange = load; all.onchange = load; load();
+let ITEMS = [];
+function uniq(a) { return [...new Set(a)].sort(); }
+function opts(sel, values, allText) {
+  const cur = sel.value; sel.replaceChildren();
+  const o = el("option", null, allText); o.value = ""; sel.append(o);
+  for (const v of values) { const p = el("option", null, v); p.value = v; sel.append(p); }
+  sel.value = values.includes(cur) ? cur : "";
+}
+function fillFilters() {
+  opts($("proj"), uniq(ITEMS.map(x => x.project)), "전체 프로젝트");
+  const p = $("proj").value;
+  opts($("shot"), uniq(ITEMS.filter(x => !p || x.project === p).map(x => x.shot)), "전체 샷");
+}
+async function loadItems() {
+  try { ITEMS = await getJson("/api/items"); } catch (e) { $("igrid").replaceChildren(el("div", "err", "불러오지 못함: " + e.message)); return; }
+  fillFilters(); drawItems();
+}
+async function patch(x, body, card) {
+  try {
+    const a = await getJson("/api/items/" + x.id, {method: "PATCH", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    Object.assign(x, a); card.classList.toggle("sel", x.selected); return true;
+  } catch (e) { alert("저장 실패: " + e.message); return false; }
+}
+function itemCard(x) {
+  const c = el("div", "card" + (x.selected ? " sel" : ""));
+  if (x.file) { const i = el("img"); i.src = fileUrl(x.file); i.loading = "lazy"; i.onclick = () => window.open(i.src); c.append(i); }
+  c.append(el("div", "id", "#" + x.id + "  " + x.project + " / " + x.shot));
+  const info = [x.status, "seed " + x.seed];
+  if (x.seconds != null) info.push(x.seconds + "초");
+  if (x.quality) info.push(typeof x.quality === "string" ? x.quality : JSON.stringify(x.quality));
+  c.append(el("div", "small", info.join(" · ")));
+  if (x.refs.length) c.append(el("div", "small", "참조: " + x.refs.map(r => Array.isArray(r) ? "[" + r.join(" + ") + "]" : r).join(", ")));
+  if (x.error) c.append(el("div", "fail", x.error.slice(0, 300)));
+  if (x.prompt) { const d = el("details"); d.append(el("summary", "small", "프롬프트")); d.append(el("div", "small", x.prompt)); c.append(d); }
+  const row = el("div", "row"), lb = el("label"), cb = el("input");
+  cb.type = "checkbox"; cb.checked = x.selected;
+  cb.onchange = async () => { if (!await patch(x, {selected: cb.checked}, c)) cb.checked = !cb.checked; };
+  lb.append(cb, " 선택"); row.append(lb); c.append(row);
+  const ta = el("textarea"); ta.value = x.note || ""; ta.placeholder = "판정 메모"; c.append(ta);
+  const row2 = el("div", "row"), b = el("button", null, "메모 저장"), m = el("span", "small");
+  b.onclick = async () => { if (await patch(x, {note: ta.value}, c)) { m.textContent = "저장됨"; setTimeout(() => m.textContent = "", 2000); } };
+  row2.append(b, m); c.append(row2);
+  return c;
+}
+function drawItems() {
+  const p = $("proj").value, s = $("shot").value, only = $("onlysel").checked;
+  const list = ITEMS.filter(x => (!p || x.project === p) && (!s || x.shot === s) && (!only || x.selected)).sort((a, b) => b.id - a.id);
+  $("icount").textContent = list.length + "개";
+  $("igrid").replaceChildren(...list.map(itemCard));
+}
+$("proj").onchange = () => { fillFilters(); drawItems(); };
+$("shot").onchange = drawItems; $("onlysel").onchange = drawItems; $("reload").onclick = loadItems;
+$("kind").onchange = loadAssets; $("all").onchange = loadAssets;
+function show(t) {
+  $("pa").hidden = t !== "assets"; $("pi").hidden = t !== "items";
+  for (const b of document.querySelectorAll("nav button")) b.classList.toggle("on", b.dataset.t === t);
+  location.hash = t;
+  if (t === "items") loadItems(); else loadAssets();
+}
+for (const b of document.querySelectorAll("nav button")) b.onclick = () => show(b.dataset.t);
+show(location.hash === "#items" ? "items" : "assets");
 </script>
 </body>
 </html>
