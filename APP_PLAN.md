@@ -88,8 +88,9 @@
   - ref_slots 확인(item 4, 2026-12-18 13:36, 장중): 수동 참조 3장(image 1 얼굴, image 2 복장 사진 full, image 3 장소 사진 full), 시트 없음, 프롬프트는 성공 프롬프트의 LEFT/RIGHT part를 image 2 / image 3으로 바꾼 것(E:\video\studio_data\m3\refs3.prompt.txt). dry run에서 실행기가 LoadImage 노드 'studio_ref3'를 추가해 459:474 images.image_3에 연결했고, ComfyUI가 글자 노드 id를 오류 없이 받았다(실측). 결과 배경이 장소 그림(노란 조명, 신호 표시등, 천장, 유리 장비장)과 맞아 image 3이 반영됐다(눈 판정). 한 사람, minho 얼굴, 긴장한 이마, 흰 안쪽 깃과 펜, 장비 3개, FAILURE 글자 또렷, 콜라주 없음. 품질은 item 1과 같거나 조금 나음(눈 판정), selected 1. ComfyUI 134.92초, 실행기 139.43초, 샘플링 4.10s/it(참조 2장 2.9s/it, 실측). ref_slots 동작 확정.
   - 박제 후보: 수동 방식 두 가지(얼굴 + 시트 2장 + 성공 프롬프트 = item 1, 얼굴 + 복장 + 장소 3장 = item 4). 3장 방식은 시트가 필요 없고 배경이 정확하지만 약 20초 더 걸린다.
   - 승격(item -> 에셋): studio/promote.py와 CLI item-promote <item id> @<kind>:<name> [--role full] [--canon] [--tag]. done item의 그림을 새 에셋 v1로 복사하고, source에 item, project, shot, recipe, seed, prompt_id, refs, refs_source, prompt_source를 남긴다. item은 바꾸지 않는다. 같은 이름은 거부한다(8-3). test_promote 26개 통과(실측). 커밋 0a68629. 실제 승격(2026-12-18): item 4 -> @char:minho_lab@v1(full, 태그 m3 promoted, canon은 인물, 복장, 장비, 표정만 적고 조명 색은 적지 않음), source item 4, seed 787881902339618, refs @char:minho@v2 / @outfit:grey_work@v2 / @place:lab_night@v2, 그림 896x1184로 item 4와 픽셀 같음, warnings 0(실측). 실제 DB는 에셋 8개, item 4개.
-- M3 남은 순서: (1) 승격 에셋 @char:minho_lab을 참조로 넣어 1장 생성(승격 경로를 끝까지 확인) (2) VML_SPEC 5장(실험 모드), 6장(M2 결과) 반영 (3) lab_night canon v3 또는 roles_v1 장소 문장 수정 여부 결정(8-3) (4) 장 마감 뒤 RAM 여유가 클 때 같은 생성으로 샘플링 속도 비교(8-3). (1)과 (2)가 끝나면 M3 완료 판정을 하고, 박제(item 1 또는 item 4 방식을 레시피 기본값이나 prompt_style 새 버전으로)를 정한다. 생성 시험은 장중에도 1장씩 해도 된다(9장, 2026-12-18 사용자 결정). 생성 상자는 RAM 여유 1.0GB 미만이면 멈춘다(8-3).
-- 지금까지 커밋: M1 코드 65beb1b, VML_SPEC 초안 2 53464f4, M2 준비 6045939, M2 결과 5fc250c, M3 1부 2ce0d5e, 개정 4 84b23e6, M3 2부(실험 모드 컴파일) 7f781a1, M3 예제 020a35b, 개정 5 c90ae91, M3 3부(실행기) 563fd67, 중간 기록 59ab8dc, 첫 생성 기록 742ef1f, 자동 비교 기록 8a53f82, ref_slots 확인 기록 2e0bf9f, M3 4부(승격) 0a68629, 세션 마감 기록 e5c4151, 개정 6 운영 목표(이 커밋, push함).
+  - 승격 에셋 재사용(2026-12-18 14:00, item 5): image 1 @char:minho_lab@v1(full), image 2 @char:minho@v2(face), 수동 프롬프트(일어서서 웨이퍼를 들고, medium close-up, low angle), seed 787881902339618(item 4와 같음). exit 0, ComfyUI 95.41초, 실행기 97.8초, 2.83s/it, RAM free 2.2->2.1GB(실측). 승격 경로(item -> 에셋 -> 참조 -> 생성 -> item)는 동작한다. 그러나 결과는 item 4와 같은 구도와 동작(앉아서 머리 감쌈, 시계 11:13:25)이고 동작 변경을 따르지 않았다. 대비와 선명도가 과하고 색이 푸르게 바뀌었다(눈 판정). selected 0.
+- M3 남은 순서: (1) 승격 그림으로 동작 바꾸기 시험(같은 프롬프트, 한 번에 하나만 바꿈: 가. 얼굴을 image 1, 승격 그림을 image 2로 나. 편집 지시형 문장 다. 다른 seed) (2) VML_SPEC 5장(실험 모드), 6장(M2 결과) 반영 (3) lab_night canon v3 또는 roles_v1 장소 문장 수정 여부 결정(8-3) (4) 장 마감 뒤 RAM 여유가 클 때 같은 생성으로 샘플링 속도 비교(8-3). (1)과 (2)가 끝나면 M3 완료 판정을 하고, 박제(item 1 또는 item 4 방식)를 정한다. 생성 시험은 장중에도 1장씩 해도 된다(9장). 생성 상자는 RAM 여유 1.0GB 미만이면 멈춘다(8-3).
+- 지금까지 커밋: M1 코드 65beb1b, VML_SPEC 초안 2 53464f4, M2 준비 6045939, M2 결과 5fc250c, M3 1부 2ce0d5e, 개정 4 84b23e6, M3 2부(실험 모드 컴파일) 7f781a1, M3 예제 020a35b, 개정 5 c90ae91, M3 3부(실행기) 563fd67, 중간 기록 59ab8dc, 첫 생성 기록 742ef1f, 자동 비교 기록 8a53f82, ref_slots 확인 기록 2e0bf9f, M3 4부(승격) 0a68629, 세션 마감 기록 e5c4151, 개정 6 운영 목표 2b7d987, item 5 기록(이 커밋, push함).
 - CLI: E:\video\comfyui\python_embeded\python.exe studio\cli.py -h (데이터 폴더 기본값 E:\video\studio_data, --data나 STUDIO_DATA로 변경). 시험: python studio\test_m1.py, python studio\test_m3.py, python studio\test_exec.py, python studio\test_promote.py (임시 폴더만 씀)
 - 수동 컴파일 예: studio\cli.py compile M3_lab S01-01 --take-file studio\examples\M3_lab_take_m2.json --prompt-file studio\examples\M3_lab_S01-01.prompt.txt --out E:\video\studio_data\m3\compiled_manual.json
 - 생성 예: studio\cli.py run M3_lab S01-01 --take-file studio\examples\M3_lab_take_m2.json --prompt-file studio\examples\M3_lab_S01-01.prompt.txt (결과 E:\video\studio_data\items\M3_lab\S01-01\<item id>.png, 목록 studio\cli.py items --shot S01-01, 판정 studio\cli.py item-note <id> --note "..." --selected 1). M2 성공 seed로 만들려면 --take-file E:\video\studio_data\m3\take_m2_seed19.json(저장소 밖, seed 786837016766766). 자동 방식은 studio\cli.py run M3_lab S01-01. 참조 3장 방식은 --take-file E:\video\studio_data\m3\take_refs3.json --prompt-file E:\video\studio_data\m3\refs3.prompt.txt(저장소 밖).
@@ -101,7 +102,7 @@
 3. 문서는 GitHub raw 주소가 아니라 로컬 파일(또는 커밋 해시가 들어간 주소)로 읽는다. raw main 주소는 옛 내용을 줄 수 있다(2026-12-17 M1 세션에서 옛 APP_PLAN을 읽고 덮어쓸 뻔한 사고, 추정 원인: 캐시).
 
 ### 8-2. 커밋하지 않은 로컬 상태
-- 기록 시각: 2026-12-18 M3 세션 마감(승격 기록), 기준: 0a68629 다음의 APP_PLAN 커밋. 이 커밋 뒤에 push했다.
+- 기록 시각: 2026-12-18 M3 세션 마감(item 5 기록), 기준: 2b7d987 다음의 APP_PLAN 커밋. 이 커밋 뒤에 push했다. 첫 확인은 해시 비교로 한다(8-3).
 - git status --short 결과:
   - `?? SESSION_NEXT.md.bak_20261217_191235`
   - `?? SESSION_NEXT.md.bak_20261217_193922`
@@ -134,6 +135,9 @@
 - 샘플링 속도: 참조 2장 item 1~3 모두 25스텝 약 1분 12~13초(2.88~2.92s/it, 실측)였다. 8-5의 M2 시트 방식 샘플링 24초(KVCacheModel)보다 약 3배 느리다. 생성 중 작업 관리자: 전용 GPU 메모리 6.1~6.2/8.0GB, 공유 GPU 메모리 6.7~7.0GB, RAM 사용 94%(item 3, 4, 실측). 모델이 VRAM에 다 들어가지 못하고 시스템 RAM으로 넘친 것이 원인 후보(추정). 확인: 장 마감 뒤 RAM 여유가 클 때 같은 생성으로 s/it 비교. 전체 시간은 모델이 남아 있으면 78.34초(item 2), 다시 불러오면 107.93~114.04초(item 1, 3, 실측).
 - M2 마지막 네 번 실행의 시간은 확인하지 못했다(콘솔의 같은 55.74초 줄을 다시 붙임). 참조 2장이라 약 55초로 추정.
 - MSR(StrataDisk LoRA 문제) 검토는 하지 않았다.
+- 완성 장면(키프레임)을 image 1로 넣으면 Qwen 2.1은 그 그림을 편집 원본처럼 다뤄 구도와 동작을 유지했다(item 5, 같은 seed, 1회 관찰). 동작을 바꾸는 방법은 8장 (1)에서 하나씩 시험한다(추정). 생성 그림을 다시 참조로 넣자 대비, 선명도가 커지고 색이 푸르게 바뀌었다(1회 관찰). 승격 에셋을 연쇄로 쓰면 누적될 수 있다(추정).
+- git log --oneline 출력을 변수로 받으면 (HEAD -> main, origin/main) 표시가 빠진다(decorate=auto, 2026-12-18 생성 상자가 이 때문에 멈춤, 추정). 첫 확인은 git rev-parse --short HEAD와 origin/main의 해시를 비교한다.
+- M6의 키프레임 화면을 M4(영상)보다 먼저 만들지: 사용자 답 대기(2026-12-18 질문).
 - 승격은 새 이름(v1)만 받는다. 기존 에셋에 버전으로 넣으면 views가 통째로 바뀌어(예: char 얼굴이 키프레임으로) 그 에셋을 쓰는 자동 컴파일이 달라지므로 막았다(0a68629). 기존 에셋에 버전 추가가 필요해지면 그때 정한다. 키프레임용 kind는 없어서 승격 에셋의 kind는 사람이 고른다(2026-12-18은 @char:minho_lab, full).
 - PowerShell에서 cli.py 출력을 파이프로 & $py -c 에 넘기자 입력이 비어 JSON 오류가 났다(2026-12-18, 원인 미확인). 확인 스크립트는 here-string을 $py - 로 넘기거나 임시 파일로 저장해 실행한다.
 
