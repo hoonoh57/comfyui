@@ -1,7 +1,9 @@
 """StrataStudio CLI: asset registry, VML compile, run (ComfyUI), items, promote. python studio/cli.py -h
 compile/run take options (APP_PLAN 8-6): --take-file (JSON object: refs, prompt, seed, ...),
 --prompt-file, --prompt-append. run --dry-run DIR writes images and workflow without ComfyUI.
-item-promote ID @kind:name copies a done item image into a new asset (APP_PLAN 6 promote)."""
+item-promote ID @kind:name copies a done item image into a new asset (APP_PLAN 6 promote).
+batch FILE: --status, --dry-run DIR, or generate with done entries skipped; board FILE: storyboard or
+contact sheet PNG (APP_PLAN 8-7, studio/batch.py)."""
 import argparse
 import json
 import sys
@@ -76,6 +78,16 @@ def main(argv=None):
     pr.add_argument("id", type=int); pr.add_argument("asset_id", help="@kind:name (new asset, no version)")
     pr.add_argument("--role", default="full", help="view role (default full)")
     pr.add_argument("--canon"); pr.add_argument("--tag", action="append")
+    b = sub.add_parser("batch", help="list file: --status, --dry-run DIR, or generate (done entries skipped)")
+    b.add_argument("file"); b.add_argument("--status", action="store_true")
+    b.add_argument("--dry-run", metavar="DIR"); b.add_argument("--only", help="entry ids, comma separated")
+    b.add_argument("--group"); b.add_argument("--comfy", default="http://127.0.0.1:8188")
+    b.add_argument("--timeout", type=int, default=1800)
+    b.add_argument("--min-ram", type=float, default=1.0, help="stop when ComfyUI ram_free GB is below")
+    bd = sub.add_parser("board", help="storyboard / contact sheet PNG of the done items of a list file")
+    bd.add_argument("file"); bd.add_argument("--out"); bd.add_argument("--cols", type=int, default=3)
+    bd.add_argument("--cell", help="WxH of one picture cell"); bd.add_argument("--by-group", action="store_true")
+    bd.add_argument("--only"); bd.add_argument("--group"); bd.add_argument("--font"); bd.add_argument("--title")
     args = ap.parse_args(argv)
 
     reg = Registry(args.data)
@@ -113,6 +125,9 @@ def main(argv=None):
                     else:
                         res = executor.run_take(reg, args.project, args.shot, take_from(args),
                                                 client=executor.ComfyClient(args.comfy), timeout=args.timeout)
+                elif args.cmd in ("batch", "board"):
+                    from studio import batch
+                    res = batch.cli_main(reg, args)
                 elif args.cmd == "items":
                     items = executor.Items(reg.data_dir)
                     try:
@@ -154,7 +169,7 @@ def main(argv=None):
     finally:
         reg.close()
     print(json.dumps(res, ensure_ascii=False, indent=2))
-    return 0
+    return 1 if isinstance(res, dict) and res.get("ok") is False else 0
 
 
 if __name__ == "__main__":
