@@ -205,7 +205,7 @@ function thumbOf(id) { const x = ASSETS[id] || ASSETS[baseId(id)]; return x && x
 function fillShots() { const p = PROJECTS.find(x => x.id === $("gproj").value); opts($("gshot"), p ? p.shots.map(s => s.id) : [], "샷 선택"); }
 function msg(text, isErr) { $("gmsg").replaceChildren(el("div", isErr ? "fail" : "small", text)); }
 async function comfyStatus() {
-  try { const a = await getJson("/api/comfy"); $("gcomfy").textContent = a.alive ? "ComfyUI 켜짐" : "ComfyUI 꺼짐 (생성하려면 켜야 함)"; $("gcomfy").className = a.alive ? "on" : "off"; } catch (e) { $("gcomfy").textContent = ""; }
+  try { const a = await getJson("/api/comfy"); if (a.engine === "headless") { $("gcomfy").textContent = a.alive ? "엔진 headless · ComfyUI가 켜져 있음: 끄고 생성하세요(메모리)" : "엔진 headless (ComfyUI 불필요)"; $("gcomfy").className = a.alive ? "off" : "on"; } else { $("gcomfy").textContent = a.alive ? "ComfyUI 켜짐" : "ComfyUI 꺼짐 (생성하려면 켜야 함)"; $("gcomfy").className = a.alive ? "on" : "off"; } } catch (e) { $("gcomfy").textContent = ""; }
 }
 async function genInit() {
   if (!GEN_READY) {
@@ -289,7 +289,7 @@ function startPoll() { clearInterval(POLL); POLL = setInterval(pollJob, 2000); p
 async function pollJob() {
   let j; try { j = await getJson("/api/job"); } catch (e) { return; }
   if (j.running) {
-    $("gstat").textContent = "생성 중 " + (j.index + 1) + "/" + j.count + " (" + j.project + " / " + j.shot + ")";
+    $("gstat").textContent = "생성 중 " + (j.index + 1) + "/" + j.count + (j.phase ? " · " + j.phase : "") + " (" + j.project + " / " + j.shot + ")";
     $("grun").disabled = true; if (!POLL) startPoll(); return;
   }
   clearInterval(POLL); POLL = null; $("grun").disabled = false;

@@ -1,12 +1,17 @@
 """StrataStudio web screen (roadmap W0). The screen calls only this app API; engines stay behind it.
 Run: python studio/web/server.py [--data DIR] [--port 8199] [--comfy URL], then open http://127.0.0.1:8199
-Generation (W0 part 3) still uses the ComfyUI server (executor); E1 swaps it for headless behind this API."""
+Generation: --engine headless (default, E1: a studio/engine staged engine runs only while generating; close ComfyUI)
+or --engine comfy (W0 part 3: ComfyUI server via executor)."""
 import argparse
 import asyncio
 import json
+import os
 import random
+import shutil
+import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 from aiohttp import web
@@ -27,6 +32,33 @@ ITEM_KEYS = ("id", "project", "shot", "kind", "recipe", "seed", "status", "file"
 TAKE_KEYS = ("recipe", "refs", "prompt", "prompt_append", "seed", "quality")
 MAX_COUNT = 8
 REPO_LISTS = Path(__file__).resolve().parents[1] / "tests"
+ENGINE_DIR = Path(__file__).resolve().parents[1] / "engine"
+ENGINES = {"keyframe_qwen21": ENGINE_DIR / "staged_qwen21.py"}  # recipe -> headless staged engine (E1)
+
+
+def run_engine_proc(script, out, wfs, on_line, timeout):
+    """Run a staged engine as a child process (all memory is freed when it exits). Returns its report.json."""
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
+    cmd = [sys.executable, str(script), str(out)] + [str(w) for w in wfs]
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                         errors="replace", env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    timer = threading.Timer(timeout, p.kill)
+    timer.start()
+    try:
+        with open(out / "engine.log", "w", encoding="utf-8") as log:
+            for line in p.stdout:
+                log.write(line)
+                log.flush()
+                on_line(line.rstrip("\n"))
+        p.wait()
+    finally:
+        timer.cancel()
+    rp = out / "report.json"
+    if rp.is_file():
+        return json.loads(rp.read_text(encoding="utf-8"))
+    return {"ok": False, "error": "engine exit %s without report (log %s)" % (p.returncode, out / "engine.log")}
 
 
 def find_lists(data):
@@ -127,14 +159,19 @@ def list_recipes():
     return out
 
 
-def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", timeout=1800):
+def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", timeout=1800, engine="comfy",
+             engine_runner=None, engines=None):
     app = web.Application()
     data = Path(data_dir or default_data_dir()).resolve()
     app["data"] = data
     app["comfy"] = comfy
     app["timeout"] = timeout
     app["client_factory"] = client_factory or (lambda url: ComfyClient(url))
-    job = {"running": False, "project": None, "shot": None, "count": 0, "index": 0, "done": [], "error": None}
+    app["engine"] = engine
+    app["engine_runner"] = engine_runner or run_engine_proc
+    app["engines"] = dict(ENGINES) if engines is None else engines
+    job = {"running": False, "project": None, "shot": None, "count": 0, "index": 0, "done": [], "error": None,
+           "phase": "", "engine": engine}
     app["job"] = job
 
     def do_compile(project, shot, take):
@@ -166,6 +203,74 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
         finally:
             if reg:
                 reg.close()
+            job["running"] = False
+
+    def work_headless(project, shot, take, count, recipe, script):
+        """E1: dry-run workflow_api.json per image, then one staged engine process makes all images."""
+        reg = it = None
+        iids = []
+        try:
+            reg = Registry(data)
+            it = Items(data)
+            jobdir = data / "engine_jobs" / ("%s_%04d" % (time.strftime("%Y%m%d_%H%M%S"), random.randrange(10000)))
+            wfs = []
+            job["phase"] = "준비"
+            for i in range(count):
+                t = dict(take)
+                if "seed" in take:
+                    t["seed"] = take["seed"] + i
+                else:  # empty seed box = a new random seed per image
+                    t["seed"] = random.randrange(1, 2 ** 48)
+                d = jobdir / ("%02d" % (i + 1))
+                r = executor.run_take(reg, project, shot, t, dry_run=True, out_dir=d)
+                comp = json.loads((d / "compiled.json").read_text(encoding="utf-8"))
+                iid = it.add(project, shot, "keyframe", r["recipe"], comp, r["seed"])
+                it.update(iid, status="running")
+                iids.append(iid)
+                wfs.append(d / "workflow_api.json")
+
+            def on_line(line):
+                s = line.strip()
+                if s.startswith("[stage1_encode] start"):
+                    job["phase"] = "글 변환(모델 올리는 중)"
+                elif s.startswith("[stage2_sample] start"):
+                    job["phase"] = "그리는 중"
+                elif s.startswith("[stage3_decode] start"):
+                    job["phase"] = "저장 중"
+                elif s.startswith("sampled "):
+                    try:
+                        job["index"] = min(int(s.split()[1].split("/")[0]), count - 1)
+                    except ValueError:
+                        pass
+            job["phase"] = "엔진 시작"
+            t0 = time.time()
+            rep = app["engine_runner"](script, jobdir / "out", wfs, on_line, app["timeout"])
+            files = rep.get("files") or []
+            if not rep.get("ok") or len(files) != len(iids):
+                raise ExecError("engine failed: %s (log %s)" % (rep.get("error") or rep.get("stop") or "no images",
+                                                              jobdir / "out" / "engine.log"))
+            per = round((time.time() - t0) / len(iids), 2)
+            for iid, f in zip(iids, files):
+                dst = data / "items" / project / shot / ("%d.png" % iid)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(f, dst)
+                it.update(iid, status="done", file=dst.relative_to(data).as_posix(), seconds=per)
+                job["done"].append(iid)
+        except Exception as e:
+            msg = ("%s: %s" % (type(e).__name__, e))[:2000]
+            job["error"] = msg
+            if it:
+                for iid in iids:
+                    if iid not in job["done"]:
+                        try:
+                            it.update(iid, status="failed", error=msg)
+                        except Exception:
+                            pass
+        finally:
+            for x in (it, reg):
+                if x:
+                    x.close()
+            job["phase"] = ""
             job["running"] = False
 
     async def index(request):
@@ -263,12 +368,24 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
         if not comp.get("recipe"):
             return bad("recipe not set: 레시피를 고르세요 (이 프로젝트에는 레시피 설정이 없습니다)")
         client = app["client_factory"](app["comfy"])
-        if not await asyncio.get_running_loop().run_in_executor(None, alive, client):
-            return bad("ComfyUI is not running at %s (start ComfyUI first)" % app["comfy"], 503)
+        up = await asyncio.get_running_loop().run_in_executor(None, alive, client)
+        if app["engine"] == "headless":
+            script = app["engines"].get(comp["recipe"])
+            if not script:
+                return bad("recipe %s has no headless engine yet (엔진이 있는 레시피: %s)"
+                           % (comp["recipe"], ", ".join(sorted(app["engines"])) or "-"))
+            if up:
+                return bad("ComfyUI가 켜져 있습니다. 메모리가 부족해질 수 있으니 ComfyUI를 끄고 생성하세요 (%s)"
+                           % app["comfy"], 409)
+            fn, args = work_headless, (project, shot, take, count, comp["recipe"], script)
+        else:
+            if not up:
+                return bad("ComfyUI is not running at %s (start ComfyUI first)" % app["comfy"], 503)
+            fn, args = work, (project, shot, take, count, client)
         if job["running"]:
             return bad("already generating (%s / %s)" % (job["project"], job["shot"]), 409)
-        job.update(running=True, project=project, shot=shot, count=count, index=0, done=[], error=None)
-        threading.Thread(target=work, args=(project, shot, take, count, client), daemon=True).start()
+        job.update(running=True, project=project, shot=shot, count=count, index=0, done=[], error=None, phase="")
+        threading.Thread(target=fn, args=args, daemon=True).start()
         return web.json_response({"started": True, "count": count})
 
     async def job_get(request):
@@ -279,7 +396,7 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
     async def comfy_get(request):
         client = app["client_factory"](app["comfy"])
         ok = await asyncio.get_running_loop().run_in_executor(None, alive, client)
-        return web.json_response({"alive": ok, "url": app["comfy"]})
+        return web.json_response({"alive": ok, "url": app["comfy"], "engine": app["engine"]})
 
     async def item_promote(request):
         iid = int(request.match_info["id"])
@@ -375,10 +492,12 @@ def main(argv=None):
     ap.add_argument("--data", help="data dir (default: STUDIO_DATA or E:\\video\\studio_data)")
     ap.add_argument("--port", type=int, default=8199)
     ap.add_argument("--comfy", default="http://127.0.0.1:8188")
+    ap.add_argument("--engine", choices=["headless", "comfy"], default="headless")
     ap.add_argument("--timeout", type=int, default=1800)
     args = ap.parse_args(argv)
     print("StrataStudio web: http://127.0.0.1:%d (close this window to stop)" % args.port)
-    web.run_app(make_app(args.data, comfy=args.comfy, timeout=args.timeout), host="127.0.0.1",
+    print("engine: %s" % args.engine)
+    web.run_app(make_app(args.data, comfy=args.comfy, timeout=args.timeout, engine=args.engine), host="127.0.0.1",
                 port=args.port, print=None)
 
 
