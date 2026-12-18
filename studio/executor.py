@@ -188,6 +188,18 @@ def build_workflow(compiled, rec, wf, image_names, seed, prefix):
     return wf
 
 
+def applied_fields(built, rec):
+    """Field values actually written into the workflow (APP_PLAN 8-7: item keeps quality and real values)."""
+    out = {}
+    for f in rec.get("fields") or []:
+        if f["type"] in ("image_ref", "prompt"):
+            continue
+        n = built.get(str(f["node_id"]))
+        if n is not None and f["input"] in n.get("inputs", {}):
+            out[f["key"]] = n["inputs"][f["input"]]
+    return out
+
+
 # ---------- ComfyUI client ----------
 class ComfyClient:
     def __init__(self, base="http://127.0.0.1:8188", timeout=60):
@@ -312,10 +324,12 @@ def run_take(reg, project, shot, take=None, client=None, kind="keyframe", dry_ru
             return "studio/" + name
         names = prepare_images(compiled, rec, save)
         built = build_workflow(compiled, rec, wf, names, seed, prefix)
+        compiled["fields"] = applied_fields(built, rec)
         (out / "workflow_api.json").write_text(json.dumps(built, ensure_ascii=False, indent=2), encoding="utf-8")
         (out / "compiled.json").write_text(json.dumps(compiled, ensure_ascii=False, indent=2), encoding="utf-8")
         return {"dry_run": str(out), "images": names, "seed": seed, "recipe": compiled["recipe"],
-                "refs_source": compiled["refs_source"], "prompt_source": compiled["prompt_source"]}
+                "refs_source": compiled["refs_source"], "prompt_source": compiled["prompt_source"],
+                "quality": compiled.get("quality"), "fields": compiled["fields"]}
     if client is None:
         raise ExecError("no ComfyUI client")
     items = Items(reg.data_dir)
@@ -325,7 +339,8 @@ def run_take(reg, project, shot, take=None, client=None, kind="keyframe", dry_ru
         try:
             names = prepare_images(compiled, rec, client.upload)
             built = build_workflow(compiled, rec, wf, names, seed, prefix)
-            items.update(iid, status="running")
+            compiled["fields"] = applied_fields(built, rec)
+            items.update(iid, status="running", compiled=compiled)
             pid = client.queue(built, uuid.uuid4().hex)
             items.update(iid, prompt_id=pid)
             ent = client.wait(pid, timeout=timeout)

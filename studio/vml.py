@@ -19,7 +19,7 @@ VIEW_PREF = {"start": ("full", "front"), "char": ("face", "front", "full"),
              "outfit": ("full", "front", "detail"), "place": ("full", "front"),
              "prop": ("detail", "front", "full"), "style": ("full", "front", "detail")}
 PROMPT_STYLES = ("tags", "roles_v1")
-TAKE_NOT_PARAMS = ("recipe", "refs", "prompt", "prompt_file", "prompt_append")
+TAKE_NOT_PARAMS = ("recipe", "refs", "prompt", "prompt_file", "prompt_append", "quality")
 
 
 class VmlError(Exception):
@@ -438,6 +438,16 @@ def compile_shot(doc, shot_id, registry, take=None, max_refs=None, recipe_lookup
     append = t.get("prompt_append")
     if append is not None and not (isinstance(append, str) and append.strip()):
         errors.append("take.prompt_append must be a non-empty string")
+    # quality presets (APP_PLAN 4 rev 7): recipe presets give the base, take values win
+    quality, preset = t.get("quality"), {}
+    if quality is not None:
+        presets = (info or {}).get("presets")
+        if not isinstance(presets, dict) or not presets:
+            errors.append("take.quality %r: recipe '%s' has no presets" % (quality, recipe))
+        elif not isinstance(quality, str) or quality not in presets:
+            errors.append("take.quality must be one of %s, got %r" % (sorted(presets), quality))
+        else:
+            preset = dict(presets[quality])
     if errors:
         raise VmlError(errors, warnings)
 
@@ -469,7 +479,8 @@ def compile_shot(doc, shot_id, registry, take=None, max_refs=None, recipe_lookup
     if append:
         prompt = prompt.rstrip() + " " + append.strip()
         prompt_source = "manual+append" if manual_text is not None else "append"
-    params = {k: v for k, v in t.items() if k not in TAKE_NOT_PARAMS}
+    params = dict(preset)
+    params.update({k: v for k, v in t.items() if k not in TAKE_NOT_PARAMS})
     for k in ("aspect", "fps", "seconds", "negative"):
         if k in m:
             params[k] = m[k]
@@ -479,6 +490,9 @@ def compile_shot(doc, shot_id, registry, take=None, max_refs=None, recipe_lookup
            "refs_source": refs_source, "prompt": prompt, "prompt_source": prompt_source,
            "prompt_style": style, "auto_prompt": auto_prompt, "params": params,
            "warnings": warnings}
+    if quality is not None:
+        out["quality"] = quality
+        out["preset"] = preset
     if prompt_file and manual_text is not None:
         out["prompt_file"] = str(prompt_file)
     if aux:

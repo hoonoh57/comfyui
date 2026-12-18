@@ -10,6 +10,10 @@
   "outputs": [{"node_id": "461", "kind": "image"}],
   "ref_slots": {"node_id": "459:474", "input": "images.image_{n}", "loader": "LoadImage", "loader_input": "image", "verified": false},
   "sheet": {"height": 1024, "gap": 16, "gap_color": [255, 255, 255], "resample": "lanczos"},
+  "presets": {
+    "draft": {"custom_size": true, "width": 512, "height": 672, "resolution": 512, "steps": 12, "ref_max_side": 800},
+    "final": {"custom_size": false, "resolution": 1024, "steps": 25}
+  },
   "fields": [
     {"key": "ref1", "node_id": "470", "input": "image", "type": "image_ref", "slot": 1, "default": "qwen_ref1.png"},
     {"key": "ref2", "node_id": "475", "input": "image", "type": "image_ref", "slot": 2, "default": "qwen_ref2.png"},
@@ -31,6 +35,7 @@
     "prompt_style roles_v1: the compiler writes draft role sentences from refs and canon (studio/roles.py, APP_PLAN 8-5).",
     "max_refs 2 is the auto default (face + sheet). max_refs_limit 10 is the model limit for manual take.refs (APP_PLAN 8-6).",
     "ref_slots: refs 3..10 get extra LoadImage nodes wired to 459:474 images.image_{n} by the executor. Not verified yet.",
-    "sheet: measured from the M2 sheet qwen_ref2.png (APP_PLAN 8-6)."
+    "sheet: measured from the M2 sheet qwen_ref2.png (APP_PLAN 8-6).",
+    "presets: take.quality draft|final picks field values; values written in the take win. draft = calibration cal4, final = the M3 values of item 1-5 (APP_PLAN 8-7). ref_max_side is not a field: the executor shrinks refs to it."
   ]
 }
