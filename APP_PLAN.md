@@ -1,4 +1,4 @@
-# StrataStudio 앱 설계 (APP_PLAN.md) - 2026-12-18 개정 4 (레시피 + 에셋 레지스트리 + VML + 실험 모드)
+# StrataStudio 앱 설계 (APP_PLAN.md) - 2026-12-18 개정 5 (레시피 + 에셋 레지스트리 + VML + 실험 모드 + 시트 합성)
 
 ## 0. 세션 규칙 (최우선)
 - 새 세션은 이 문서의 0장과 8장(현재 단계)을 읽고 시작한다. 일관성 구조는 VML_SPEC.md, 기술 세부는 SESSION_NEXT.md를 참고한다.
@@ -23,7 +23,7 @@
 ## 2. 하지 않는 것 (이 문서를 고치기 전까지)
 - StrataDisk 엔진(__init__.py, generic.py)과 검증된 워크플로 내부 수정
 - 2단계 refine, Sparse attention 같은 생성 기술 연구
-- 새 Python 패키지 설치. aiohttp(ComfyUI에 포함), sqlite3(표준)만 쓴다.
+- 새 Python 패키지 설치. aiohttp(ComfyUI에 포함), sqlite3(표준), Pillow(ComfyUI에 포함, 시트 합성과 이미지 검사용, 개정 5)만 쓴다.
 - 앱 코드 안에 모델 파일 이름, 노드 id, 워크플로 내용을 적는 것 (모두 레시피에 둔다)
 - 에셋 ID 없이 긴 프롬프트로 인물, 복장, 장소를 묘사해서 일관성을 맞추는 것 (실험 모드의 수동 프롬프트는 허용한다. 일관성은 참조 이미지가 맡고, 프롬프트는 역할과 장면을 지시한다. 참조는 에셋 ID로만 넣는다)
 
@@ -36,7 +36,7 @@
 - 위치: studio/recipes/<kind>/<레시피 이름>/ 에 workflow_api.json + recipe.json
 - kind: sheet | keyframe | clip | final
 - recipe.json 항목: name, kind, status(verified | experimental), launcher(run_stratadisk.bat | run_stratadisk_hires.bat), max_refs, fields
-  - 추가 항목(M3): prompt_style(tags | roles_v1 ..., 자동 프롬프트 방식), max_refs_limit(모델이 받는 최대 참조 수, 실험 모드 상한), outputs(결과를 내는 노드 [{node_id, kind}]), ref_slots(image_ref 칸보다 많은 참조를 연결하는 규칙: 대상 노드와 입력 이름 형식)
+  - 추가 항목(M3): prompt_style(tags | roles_v1 ..., 자동 프롬프트 방식), max_refs_limit(모델이 받는 최대 참조 수, 실험 모드 상한), outputs(결과를 내는 노드 [{node_id, kind}]), ref_slots(image_ref 칸보다 많은 참조를 연결하는 규칙: 대상 노드와 입력 이름 형식), sheet(시트 합성 규칙 {height, gap, gap_color, resample}, 값은 8-6 실측)
   - max_refs는 자동 컴파일의 기본 참조 수다. 넘으면 시트로 합성한다. 수동 refs는 max_refs_limit까지 그대로 넣는다.
 - fields: 바꿔 넣을 칸 목록. 각 칸은 {key, node_id, input, type, default}
   - type: prompt | negative | seed | width | height | steps | image_ref | video_ref | model | choice | number | text
@@ -74,11 +74,15 @@
 | M7 | 에이전트용 API 문서 | 에이전트가 문서만 보고 전체 과정 수행 |
 
 ## 8. 현재 단계
-- M3 진행 중 (2026-12-18). 개정 4로 실험 모드 방향을 정했다(8-6): 자동 컴파일은 초안이고, 사람이 참조 에셋(최대 10장)과 프롬프트를 고쳐 최적을 찾고, 검증된 방법을 박제한다.
-- M3에서 끝난 것: keyframe_qwen21 레시피 등록(API 내보내기, refine_prompt false 고정, 칸 12개 검사 통과), 컴파일러 roles_v1 역할 문장(test_m3 13개, test_m1 29개 통과, 실측). 커밋 2ce0d5e.
-- M3 남은 순서: (1) 실험 모드 컴파일: take.refs, take.prompt / prompt_file / prompt_append, max_refs_limit, compiled에 출처와 auto_prompt 기록 (2) 실행기: 시트 합성, ComfyUI 업로드, 참조 칸 추가 연결(ref_slots), /prompt 실행, item 저장 (3) 시험 에셋 canon을 자세히(새 버전), 장비는 prop 에셋(복장과 같은 사진을 써도 된다, canon은 장비만) (4) 장 마감 뒤 shot 1개 생성(자동, 수동 각각) (5) 승격 (6) VML_SPEC 5장, 6장 반영. 무거운 생성은 장 마감(15:30) 뒤에 한다.
-- 지금까지 커밋: M1 코드 65beb1b, VML_SPEC 초안 2 53464f4, M2 준비(M2_lab 예제, cli.py 경고 수정) 6045939, M2 결과 5fc250c, M3 1부(레시피 + roles_v1) 2ce0d5e.
+- M3 진행 중 (2026-12-18). 개정 4로 실험 모드 방향을 정했다(8-6): 자동 컴파일은 초안이고, 사람이 참조 에셋(최대 10장)과 프롬프트를 고쳐 최적을 찾고, 검증된 방법을 박제한다. 개정 5로 Pillow 사용(시트 합성)과 recipe sheet 항목을 추가했다.
+- M3에서 끝난 것(생성 없음, 시험은 모두 임시 폴더):
+  - keyframe_qwen21 레시피 등록(API 내보내기, refine_prompt false 고정, 칸 12개 검사 통과)과 컴파일러 roles_v1 역할 문장. 커밋 2ce0d5e.
+  - 실험 모드 컴파일: take.refs(수동, 최대 max_refs_limit 10, 수동 sheet), take.prompt / prompt_file / prompt_append, compiled에 refs_source, prompt_source, auto_prompt. CLI compile에 --take-file, --prompt-file, --prompt-append, --out. recipe에 max_refs_limit 10, ref_slots(미확인). test_m1 29개, test_m3 29개 통과(실측). 커밋 7f781a1.
+  - 실제 에셋 v2(canon을 8-5 설명으로), @prop:test_kit, 예제 M3_lab(studio/examples/). 수동 refs + prompt_file로 M2 배치(얼굴 + 시트 LEFT 복장 / RIGHT 장소)와 8-5 성공 프롬프트가 그대로 컴파일됨(실측). 커밋 020a35b.
+- M3 남은 순서: (1) 실행기: recipe sheet 규칙으로 시트 합성, ComfyUI 업로드, ref_slots 연결, /prompt 실행, 결과 받기, item 저장(studio.db) (2) 장 마감 뒤 M3_lab S01-01 생성: 수동(M2 배치 + 성공 프롬프트, 재현 확인)과 자동(3칸 시트) 비교, 시간 실측 (3) 승격 (4) VML_SPEC 5장(실험 모드), 6장(M2 결과) 반영. 무거운 생성은 장 마감(15:30) 뒤에 한다.
+- 지금까지 커밋: M1 코드 65beb1b, VML_SPEC 초안 2 53464f4, M2 준비 6045939, M2 결과 5fc250c, M3 1부 2ce0d5e, 개정 4 84b23e6, M3 2부(실험 모드 컴파일) 7f781a1, M3 예제 020a35b, 개정 5(이 커밋).
 - CLI: E:\video\comfyui\python_embeded\python.exe studio\cli.py -h (데이터 폴더 기본값 E:\video\studio_data, --data나 STUDIO_DATA로 변경). 시험: python studio\test_m1.py, python studio\test_m3.py (임시 폴더만 씀)
+- 수동 컴파일 예: studio\cli.py compile M3_lab S01-01 --take-file studio\examples\M3_lab_take_m2.json --prompt-file studio\examples\M3_lab_S01-01.prompt.txt --out E:\video\studio_data\m3\compiled_manual.json
 
 ### 8-1. 세션 시작 절차
 1. 저장소 폴더(E:\video\comfyui\ComfyUI\custom_nodes\ComfyUI-StrataDisk)에서 `git status --short`와 `git log -1 --oneline`을 실행한다.
@@ -86,28 +90,30 @@
 3. 문서는 GitHub raw 주소가 아니라 로컬 파일(또는 커밋 해시가 들어간 주소)로 읽는다. raw main 주소는 옛 내용을 줄 수 있다(2026-12-17 M1 세션에서 옛 APP_PLAN을 읽고 덮어쓸 뻔한 사고, 추정 원인: 캐시).
 
 ### 8-2. 커밋하지 않은 로컬 상태
-- 기록 시각: 2026-12-18 M3 세션 중(개정 4), 기준: 2ce0d5e 다음의 APP_PLAN 커밋. push는 세션 끝에 한다.
+- 기록 시각: 2026-12-18 M3 세션 중(개정 5), 기준: 020a35b 다음의 APP_PLAN 커밋. push는 세션 끝에 한다(origin은 아직 5fc250c).
 - git status --short 결과:
   - `?? SESSION_NEXT.md.bak_20261217_191235`
   - `?? SESSION_NEXT.md.bak_20261217_193922`
 - *.bak_* 파일은 문서 수정 스크립트가 만든 백업이다. 커밋 대상이 아니며 지워도 된다.
 - upscale_size.py 없음, __init__.py에 upscale_size 등록 없음. 처리 결정은 M5에서 한다.
 - keyframe_qwen21/workflow_api.json은 저장소의 workflows/anchor_faceswap_qwen21.json이 아니라, M2에서 고친 화면 버전(이미지 로드 3개 중 2개 연결, 성공 프롬프트 포함)을 API 형식으로 내보낸 것이다(2026-12-18, 원본 C:\Users\haoru\Downloads\keyframe_qwen21_api.json, 8831 bytes). 화면 버전 자체는 저장하지 않았다.
-- 저장소 밖 데이터(M2 시험용):
-  - E:\video\studio_data: 에셋 3개(@char:minho@v1, @outfit:grey_work@v1, @place:lab_night@v1, 태그 m2), 프로젝트 M2_lab 저장과 lock.
-  - E:\video\comfyui\ComfyUI\input\m2\: qwen_ref1.png(얼굴), qwen_ref2.png(시트 2534x1024, 왼쪽 복장, 오른쪽 장소), flux_ref1~3.png, 프롬프트와 compiled json. 만든 스크립트 m2_prep.py는 저장소에 없다(임시).
+- 저장소 밖 데이터:
+  - E:\video\studio_data 에셋: v1 3개(@char:minho@v1, @outfit:grey_work@v1, @place:lab_night@v1, 태그 m2, canon 짧음), v2 3개(같은 그림, canon을 8-5 설명으로 자세히, 2026-12-18), @prop:test_kit@v1(복장 v2와 같은 사진, canon은 장비만, 태그 m3).
+  - E:\video\studio_data 프로젝트: M2_lab(v1 3개 lock), M3_lab(v2 3개 + @prop:test_kit@v1 lock). 컴파일 결과 E:\video\studio_data\m3\compiled_auto.json, compiled_manual.json.
+  - E:\video\comfyui\ComfyUI\input\m2\: qwen_ref1.png(얼굴), qwen_ref2.png(시트 2534x1024, 왼쪽 복장, 오른쪽 장소, 합성 규칙은 8-6 실측), flux_ref1~3.png, 프롬프트와 compiled json. 만든 스크립트 m2_prep.py는 저장소에 없다(임시).
   - E:\video\ai_models: FLUX 3 Klein 파일 4개(flux3-image-klein-int8-convrot, qwen3vl_4b_int8_convrot, qwen3.5_9b_flux3_prompt_upsampler_w4a8, flux2-vae). Hugging Face 라이선스 동의 후 토큰으로 받음.
   - E:\video\comfyui\ComfyUI\user\default\workflows\flux3_klein_int8_mi2i.json (공식 다중 참조 워크플로, LoadImage 4칸).
-- Write-Utf8 함수는 PowerShell 창마다 다시 정의해야 한다(창을 바꾸면 "인식되지 않습니다" 오류).
+- Write-Utf8 함수는 PowerShell 창마다 다시 정의해야 한다(창을 바꾸면 "인식되지 않습니다" 오류). 2026-12-18 창에서는 "written:"을 출력하는 정의가 쓰였다(프로필 정의로 추정).
 
 ### 8-3. 보류 사항
 - upscale_size.py 채택 여부 -> M5에서 결정
 - FLUX 3 Klein 레시피 등록(대체 레시피) -> M3 중 시간이 나면, 아니면 다음 세션
 - VML_SPEC 6장에 M2 결과 반영(Qwen 2.1, FLUX 3 Klein만 로컬 검증, 나머지 후보는 미검증)과 5장에 실험 모드 반영 -> M3 끝
-- 같은 그림을 쓰는 에셋(복장과 장비)을 자동으로 한 칸에 합치는 기능: 제안했으나 적용하지 않음(2026-12-18). 실험 모드의 수동 sheet로 먼저 써 보고, 좋으면 박제한다.
+- 같은 그림을 쓰는 에셋(복장과 장비)을 자동으로 한 칸에 합치는 기능은 적용하지 않았다. 그래서 자동 컴파일은 같은 사진을 시트 두 칸(LEFT, MIDDLE)에 넣는다(M3_lab 자동 컴파일 실측). 수동 sheet로 피할 수 있다. 자동과 수동의 생성 결과를 비교한 뒤 박제 여부를 정한다.
 - start가 있고 max_refs=2이면 자동 컴파일에서 얼굴이 시트로 밀려난다 -> M4에서 처리(실험 모드에서는 수동 refs로 피할 수 있음)
 - anchor_faceswap_qwen21의 refine_prompt=true는 쓰지 않는다. 원래 확장 모델(Qwen 3.5)이 없어서 gemma4-12b(LTX용 텍스트 인코더, 14.6GB)가 잡혀 있었고, 4096토큰 생성에 40분 넘게 걸렸다(499/4096에서 중단, 실측). 레시피에서 false로 고정했다(2ce0d5e).
 - Qwen 참조 3장 이상은 느리다(134.65초, KVCacheModel 줄 없음, 실측). 큰 그림(2752x1536)을 줄이면 나아지는지 미확인. 실험 모드에서 10장까지 쓸 때 시간을 실측해서 기록한다.
+- ref_slots(3번째 이후 참조를 LoadImage 추가로 연결)는 동작 미확인. 실행기 단계에서 확인한다.
 - M2 마지막 네 번 실행의 시간은 확인하지 못했다(콘솔의 같은 55.74초 줄을 다시 붙임). 참조 2장이라 약 55초로 추정.
 - MSR(StrataDisk LoRA 문제) 검토는 하지 않았다.
 
@@ -142,10 +148,12 @@
 ### 8-6. 실험 모드 결정 (2026-12-18, 사용자 지시, 개정 4)
 - 자동으로 고른 참조와 자동 문장만으로는 최상 결과가 나오지 않는다. 개발 기간에는 사람이 에셋을 골라 넣고 프롬프트를 고치며 최적을 찾는다. Qwen 2.1 워크플로는 참조 10장(image_1~image_10)까지 받으므로 필요하면 쓴다.
 - 한 사진에서 필요한 것만 이름으로 설명하면 그것만 가져온다(M2 실측). 그래서 장비만 따로 잘라 낸 그림은 필요 없다. 장비 prop 에셋은 복장과 같은 사진을 쓰고 canon만 장비로 적어도 된다.
-- 형식(초안, M3에서 구현): take.refs = ["@char:minho", {"asset": "@place:lab_night", "view": "full"}, {"sheet": ["@outfit:grey_work", "@place:lab_night"]}]. 목록 순서가 image 번호다. take.prompt는 프롬프트 전체 교체, take.prompt_file은 파일에서 읽기, take.prompt_append는 자동 프롬프트 뒤에 덧붙이기.
+- 형식(7f781a1에서 구현): take.refs = ["@char:minho", {"asset": "@place:lab_night", "view": "full"}, {"sheet": ["@outfit:grey_work", "@place:lab_night"]}]. 목록 순서가 image 번호다. 수동 sheet의 칸 위치는 적은 순서대로 LEFT/RIGHT(3칸이면 MIDDLE). take.refs는 목록 합치기를 하지 않고 가장 아래 단계 값이 이긴다. take.prompt는 프롬프트 전체 교체, take.prompt_file은 파일에서 읽기, take.prompt_append는 덧붙이기.
 - 수량: recipe.max_refs는 자동 컴파일 기본(keyframe_qwen21은 2), recipe.max_refs_limit는 모델 최대(keyframe_qwen21은 10). 수동 refs는 limit까지 넣고 자동 시트 합성을 하지 않는다. 넘으면 오류.
 - 10칸 연결: 내보낸 workflow_api.json에는 LoadImage 2개(470, 475)만 연결되어 있다. 칸 추가는 recipe의 ref_slots(대상 노드 459:474, 입력 이름 images.image_{n})에 따라 실행기가 LoadImage를 추가해 연결한다(동작 미확인, 추정). 안 되면 10칸을 연결한 워크플로를 다시 내보낸다.
 - 노하우 기록과 박제: item.compiled에 refs_source, prompt_source, auto_prompt, 최종 prompt를 남기고 사용자가 note와 selected로 판정한다. 반복해서 좋은 방법은 prompt_style 새 버전(roles_v2 ...)이나 레시피 기본값으로 박제하고 8장에 기록한다.
+- 시트 합성 규칙(M2 qwen_ref2.png 실측, 2026-12-18, 평균 오차 0.00): 각 그림을 비율 유지로 높이 1024에 맞춤(LANCZOS), 칸 사이 흰색(255,255,255) 16px, 바깥 여백 없음, 순서는 sheet 목록 순서. recipe의 sheet 항목 {"height": 1024, "gap": 16, "gap_color": [255, 255, 255], "resample": "lanczos"}에 둔다. 에셋 그림은 RGBA라 sha는 M2 파일과 달랐지만 픽셀은 같았다(얼굴, 복장, 실측). 합성 전에 RGB로 바꾼다.
+- Pillow는 ComfyUI python(python_embeded)에 들어 있고 위 검사에서 동작했다(실측). 개정 5에서 2장 허용 목록에 넣었다.
 
 ## 9. 기존 자산과 실측 (상세는 SESSION_NEXT.md)
 - 이미지: workflows/anchor_faceswap_qwen21.json (Qwen Image 2.1, 참조 2장), 장당 약 70-75초 (HANDOFF.md)
