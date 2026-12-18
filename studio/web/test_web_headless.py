@@ -87,6 +87,16 @@ async def run(tmp):
             comfy.alive = True
             async with s.post(base + "/api/run", json=body) as q:
                 check(q.status == 409 and len(eng.calls) == 2, "ComfyUI running: 409, engine not started")
+            comfy.alive = False
+            vb = {"project": "P", "shot": "S01", "take": {"seed": 5, "prompt": "base"}, "count": 2, "variants": ["V1", "V2"]}
+            async with s.post(base + "/api/run", json=vb) as q:
+                check(q.status == 200, "run with variants started")
+            j = await wait_job(s, base)
+            async with s.get(base + "/api/items?project=P&shot=S01") as q:
+                ps = sorted(x["prompt"] for x in await q.json() if x["id"] in j["done"])
+            check(ps == ["base V1", "base V2"], "variants appended per image")
+            async with s.post(base + "/api/run", json=dict(body, variants="x")) as q:
+                check(q.status == 400, "bad variants 400")
             comfy.alive = False; eng.fail = True
             async with s.post(base + "/api/run", json=body) as q:
                 check(q.status == 200, "failing engine run started")

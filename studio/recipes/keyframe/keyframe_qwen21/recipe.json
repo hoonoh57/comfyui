@@ -12,7 +12,8 @@
   "sheet": {"height": 1024, "gap": 16, "gap_color": [255, 255, 255], "resample": "lanczos"},
   "presets": {
     "draft": {"custom_size": true, "width": 512, "height": 672, "resolution": 512, "steps": 12, "ref_max_side": 800},
-    "final": {"custom_size": false, "resolution": 1024, "steps": 25}
+    "final": {"custom_size": false, "resolution": 1024, "steps": 25},
+    "asset": {"custom_size": true, "width": 768, "height": 1008, "resolution": 768, "steps": 24, "ref_max_side": 1024}
   },
   "fields": [
     {"key": "ref1", "node_id": "470", "input": "image", "type": "image_ref", "slot": 1, "default": "qwen_ref1.png"},

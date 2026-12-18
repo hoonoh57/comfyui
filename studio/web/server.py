@@ -159,6 +159,18 @@ def list_recipes():
     return out
 
 
+def vary(take, variants, i):
+    """Variant line i (repeating) goes after the prompt, so each image gets a different scene to choose from."""
+    t = dict(take)
+    if variants:
+        v = variants[i % len(variants)]
+        if t.get("prompt"):
+            t["prompt"] = t["prompt"].rstrip() + " " + v
+        else:
+            t["prompt_append"] = ((t.get("prompt_append") or "") + " " + v).strip()
+    return t
+
+
 def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", timeout=1800, engine="comfy",
              engine_runner=None, engines=None):
     app = web.Application()
@@ -181,12 +193,12 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
         finally:
             reg.close()
 
-    def work(project, shot, take, count, client):
+    def work(project, shot, take, count, client, variants=None):
         reg = None
         try:
             reg = Registry(data)
             for i in range(count):
-                t = dict(take)
+                t = vary(take, variants, i)
                 if "seed" in take:
                     t["seed"] = take["seed"] + i
                 else:  # empty seed box = a new random seed per image (not the project seed)
@@ -205,7 +217,7 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
                 reg.close()
             job["running"] = False
 
-    def work_headless(project, shot, take, count, recipe, script):
+    def work_headless(project, shot, take, count, recipe, script, variants=None):
         """E1: dry-run workflow_api.json per image, then one staged engine process makes all images."""
         reg = it = None
         iids = []
@@ -216,7 +228,7 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
             wfs = []
             job["phase"] = "준비"
             for i in range(count):
-                t = dict(take)
+                t = vary(take, variants, i)
                 if "seed" in take:
                     t["seed"] = take["seed"] + i
                 else:  # empty seed box = a new random seed per image
@@ -357,6 +369,11 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
         count = body.get("count", 1)
         if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= MAX_COUNT:
             return bad("count must be 1..%d" % MAX_COUNT)
+        variants = body.get("variants") or []
+        if not isinstance(variants, list) or len(variants) > 20 or not all(
+                isinstance(v, str) and 0 < len(v.strip()) <= 1000 for v in variants):
+            return bad("variants must be a list of up to 20 non-empty texts")
+        variants = [v.strip() for v in variants]
         try:
             project, shot = project_shot(body)
             take = take_of(body)
@@ -377,11 +394,11 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
             if up:
                 return bad("ComfyUI가 켜져 있습니다. 메모리가 부족해질 수 있으니 ComfyUI를 끄고 생성하세요 (%s)"
                            % app["comfy"], 409)
-            fn, args = work_headless, (project, shot, take, count, comp["recipe"], script)
+            fn, args = work_headless, (project, shot, take, count, comp["recipe"], script, variants)
         else:
             if not up:
                 return bad("ComfyUI is not running at %s (start ComfyUI first)" % app["comfy"], 503)
-            fn, args = work, (project, shot, take, count, client)
+            fn, args = work, (project, shot, take, count, client, variants)
         if job["running"]:
             return bad("already generating (%s / %s)" % (job["project"], job["shot"]), 409)
         job.update(running=True, project=project, shot=shot, count=count, index=0, done=[], error=None, phase="")

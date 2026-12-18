@@ -69,6 +69,7 @@ seed <input id="gseed" size="17" placeholder="비우면 무작위">
 <div class="row"><select id="gasset"></select><button id="gadd">새 칸으로 추가</button></div>
 <div class="small">한 칸에 에셋이 둘 이상이면 시트 한 장으로 합쳐 들어갑니다.</div></div>
 <div><h3>프롬프트 (비우면 자동 문장)</h3><textarea id="gprompt"></textarea>
+<h3 style="margin-top:8px">장마다 다른 변형 (한 줄에 하나: 1번 장에 1번 줄을 위 문장 뒤에 붙임, 모자라면 반복. 비우면 모든 장이 같은 문장)</h3><textarea id="gvar" style="height:130px;font-size:13px"></textarea>
 <div id="gmsg"></div><div class="grid" id="gout"></div></div>
 </div>
 </section>
@@ -281,7 +282,8 @@ $("gcheck").onclick = async () => {
 $("grun").onclick = async () => {
   try {
     const n = Number($("gcount").value) || 1;
-    const r = await post("/api/run", {...target(), take: buildTake(), count: n});
+    const variants = $("gvar").value.split("\n").map(s => s.trim()).filter(Boolean);
+    const r = await post("/api/run", {...target(), take: buildTake(), count: n, variants});
     msg(r.count + "장 생성을 시작했습니다."); $("gout").replaceChildren(); startPoll();
   } catch (e) { msg(e.message, true); }
 };
@@ -310,7 +312,7 @@ async function toGen(x) {
   $("grecipe").value = RECIPES.some(r => r.name === x.recipe) ? x.recipe : "";
   $("gqual").value = typeof x.quality === "string" ? x.quality : "";
   $("gseed").value = x.seed != null ? String(x.seed) : "";
-  $("gprompt").value = x.prompt || "";
+  $("gprompt").value = x.prompt || ""; $("gvar").value = "";
   SLOTS = refsToSlots(x.refs); drawSlots();
   msg("#" + x.id + "의 조건을 가져왔습니다. 바꿀 것만 고친 뒤 생성하세요. 같은 seed면 같은 그림이 나옵니다.");
 }
@@ -347,18 +349,28 @@ function cropPreview(src, r) {
   };
   im.src = src; return c;
 }
-const SOLO_PROMPT = "A single studio portrait photograph of exactly one person: the {WHO} shown in image 1. If image 1 shows more than one person, use only the {WHO} and ignore everyone else. Keep the exact face, hair and clothing from image 1. Front view, head and upper body, neutral expression, plain light grey background, soft even lighting. Only one person in the entire image. Not a collage, no split panels, no borders, no text.";
+const SOLO_PROMPT = "A single studio portrait photograph of exactly one person: the {WHO} shown in image 1. If image 1 shows more than one person, use only the {WHO} and ignore everyone else. Keep the exact face, hair and clothing from image 1. Only one person in the entire image. Not a collage, no split panels, no borders, no text.";
+const SOLO_VARIANTS = [
+  "Front view, head and upper body, neutral expression, plain light grey background, soft even studio lighting.",
+  "Front view, head and upper body, slight natural smile, plain white background, bright soft lighting.",
+  "Three-quarter view turned slightly to the left, head and upper body, calm expression, plain grey background, soft key light from the left.",
+  "Three-quarter view turned slightly to the right, head and upper body, serious expression, plain dark grey background, dramatic side lighting.",
+  "Front view, waist-up, arms relaxed at the sides, neutral expression, plain beige background, soft window light.",
+  "Close-up portrait of the face and shoulders, front view, neutral expression, plain light grey background, sharp focus on the eyes.",
+  "Full body standing, front view, neutral expression, plain light grey studio background, even lighting.",
+  "Profile view facing left, head and shoulders, neutral expression, plain grey background, soft lighting."
+];
 async function toSolo(a) {
   GEN_READY = false;
   await show("gen");
   if (!$("gproj").value && PROJECTS.length) { $("gproj").value = PROJECTS[0].id; fillShots(); }
   if (!$("gshot").value && $("gshot").options.length > 1) $("gshot").selectedIndex = 1;
   if (!$("grecipe").value && RECIPES.length) { const pr = RECIPES.find(r => r.name === "keyframe_qwen21") || RECIPES[0]; $("grecipe").value = pr.name; }
-  if (!$("gqual").value && [...$("gqual").options].some(o => o.value === "draft")) $("gqual").value = "draft";
+  { const qs = [...$("gqual").options].map(o => o.value); if (qs.includes("asset")) $("gqual").value = "asset"; else if (!$("gqual").value && qs.includes("draft")) $("gqual").value = "draft"; }
   SLOTS = [[a.id]]; drawSlots();
   $("gseed").value = ""; $("gcount").value = "4";
-  $("gprompt").value = SOLO_PROMPT.split("{WHO}").join(a.canon || "person");
-  msg("단독 인물 생성 준비: " + a.id + "를 image 1로 넣었습니다. 프로젝트와 샷은 설정(레시피, 화질)만 쓰고 장면 내용은 쓰지 않습니다. 프롬프트의 인물 설명을 확인하고 생성하세요. 잘 나온 그림은 결과 카드에서 같은 이름으로 승격하면 대체됩니다.");
+  $("gprompt").value = SOLO_PROMPT.split("{WHO}").join(a.canon || "person"); $("gvar").value = SOLO_VARIANTS.join("\n");
+  msg("단독 인물 생성 준비: " + a.id + "를 image 1로 넣었습니다. 프로젝트와 샷은 설정(레시피, 화질)만 쓰고 장면 내용은 쓰지 않습니다. 프롬프트의 인물 설명을 확인하고 생성하세요. 잘 나온 그림은 결과 카드에서 같은 이름으로 승격하면 대체됩니다. 장마다 각도, 표정, 조명이 다른 변형이 들어갑니다(아래 칸에서 고칠 수 있음, 장수 8이면 8가지 모두). 화질 asset = 768x1008, 24스텝.");
 }
 let BOARDS = [];
 async function boardInit() {
