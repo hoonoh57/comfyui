@@ -82,6 +82,23 @@ def compose_sheet(files, rule):
     return canvas
 
 
+def shrink(im, max_side):
+    """Scale down so the long side is at most max_side (draft refs, APP_PLAN 8-7). Smaller images are kept."""
+    if not max_side:
+        return im
+    try:
+        m = int(max_side)
+    except (TypeError, ValueError):
+        raise ExecError("ref_max_side must be a number: %r" % (max_side,))
+    if m < 64:
+        raise ExecError("ref_max_side too small: %d (min 64)" % m)
+    w, h = im.size
+    if max(w, h) <= m:
+        return im
+    k = m / max(w, h)
+    return im.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)
+
+
 def png_bytes(im):
     buf = io.BytesIO()
     im.save(buf, format="PNG")
@@ -105,6 +122,7 @@ def prepare_images(compiled, rec, uploader):
                 raise ExecError("slot %d (%s) has no file (generated frame not filled yet)"
                                 % (r["slot"], r["asset_id"]))
             im = to_rgb(r["file"])
+        im = shrink(im, (compiled.get("params") or {}).get("ref_max_side"))
         data = png_bytes(im)
         names.append(uploader("%s.png" % hashlib.sha256(data).hexdigest()[:16], data))
     return names
