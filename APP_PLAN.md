@@ -31,7 +31,7 @@
 
 ## 3. 구조
 - 인간(웹 화면)과 에이전트(HTTP)가 같은 API를 쓴다 -> StrataStudio 앱(포트 8199) -> VML 컴파일러 -> 레시피 실행기 -> ComfyUI API(127.0.0.1:8188, 화면 숨김) -> StrataDisk
-- 코드 위치: 저장소의 studio/ 폴더 (ComfyUI는 루트의 __init__.py만 불러오므로 영향 없음). 개정 8: E:\video\projects\strataStudio(GitHub hoonoh57/comfyui의 strataStudio 브랜치)로 옮긴다(로드맵 P0). 구조는 ARCHITECTURE.md 7장(headless 엔진)과 11장(명령 계층)으로 바뀐다.
+- 코드 위치: 저장소의 studio/ 폴더 (ComfyUI는 루트의 __init__.py만 불러오므로 영향 없음). 개정 8: E:\video\projects\strataStudio(GitHub hoonoh57/comfyui의 strataStudio 브랜치)로 옮겼다(로드맵 P0 완료, 2026-12-18). 구조는 ARCHITECTURE.md 7장(headless 엔진)과 11장(명령 계층)으로 바뀐다.
 - 데이터 위치: E:\video\studio_data\ (studio.db, assets\, 결과 파일, 업로드 파일)
 
 ## 4. 레시피 등록 구조 (생성 방법과 모델 선택)
@@ -104,28 +104,27 @@
   - 전체 dry run(E:\video\studio_data\cap_v1\dry, 실측): 38개 OK, exit 0, 모두 512x672, resolution 512, steps 12. G1, J2에서 실행기가 studio_ref3, studio_ref4를 추가했다(참조 4장 dry 첫 확인, 생성은 미시험). J3는 refs_source/prompt_source auto, 경고 '4 refs exceed max_refs 2'(자동 시트, 정상). draft ref_max_side 800 때문에 A1 시트는 800x323, J3 3칸 시트는 800x253으로 줄어든다 -> 시트 방식은 draft에서 불리하므로 판정 때 감안한다. status 0/38.
 - 사용자 요청 대기(2026-12-18 이 세션에서 받음, 0장 규칙으로 진행하지 않음): story1 S6~S9 프롬프트 수정, 판정 확정용 seed 1개 더, 잘 나온 이태호를 @char:taeho로 승격해 일관성 시험. 다음 세션 시작 때 8장 순서 (3) 앞에 넣을지 정하고 순서에 적는다. 방법: story.json에서 S6~S9를 고친 새 항목(S6b 등) 또는 seeds 추가 -> cli.py batch, 승격은 cli.py item-promote <item id> @char:taeho --role face(또는 full).
 - 개정 8(2026-12-18 사용자 지시): 전체 설계를 ARCHITECTURE.md로 정했다. 목적은 프로젝트/시나리오/회차 CRUD -> 장르 -> 스토리보드 -> 일괄 생성 -> 편집 -> 완성의 연쇄 웹앱이다. ComfyUI 서버 없이 headless 엔진을 쓴다(사용자의 Ideogram headless 시험이 근거). 외부 LLM 사람 매개 의뢰와 연결 에이전트(MCP/API/CLI)를 지원한다. 생산 단위는 샷 키프레임 세트(start new, mid/end는 start를 원본으로 한 edit = 사용자 확정)다. 사용자 확정: 파생 에셋 parent, 에이전트 권한 기본값 초안 쓰기, LTX 20초 영상 3분 이내(사용자 실측, 해상도 미기록). 이후 순서는 ARCHITECTURE.md 14장 로드맵이다. 위 (3)~(6)은 로드맵 M3 마무리와 W1, W2로 옮겼다.
-- 로드맵 P0 저장소 이전(다음 세션): StrataStudio를 ComfyUI custom_nodes에서 E:\video\projects\strataStudio로 옮긴다.
+- 로드맵 P0 저장소 이전 완료(2026-12-18): StrataStudio를 ComfyUI custom_nodes에서 E:\video\projects\strataStudio(GitHub hoonoh57/comfyui 브랜치 strataStudio)로 옮겼다. 완료 기준(새 위치에서 시험 7개 통과) 충족.
+  - 결과(2026-12-18, 실측): (가) d5c73d8을 git clone --no-hardlinks로 복사, origin을 remove/add로 https://github.com/hoonoh57/comfyui.git 으로 바꾸고 main을 strataStudio로 이름 변경(옛 추적 브랜치와 upstream 없음). (나) studio에 상대 import와 generic import가 없음을 다시 확인하고 __init__.py, generic.py 삭제, 커밋 e545615. (다) studio 안에 custom_nodes/ComfyUI-StrataDisk 경로 없음, 시험 7개 exit 0(test_m1 29, test_m3 29, test_exec 16, test_promote 26, test_refsize 9, test_quality 13, test_batch 27), story1 batch --status 9/9(S1~S9 = item 11~19), capability_v1 dry run(E:\video\studio_data\cap_v1\dry_p0) exit 0, bad 0, 경고 J3(자동 시트, 정상), workflow_api.json 38개, 시험 뒤 git status 빈 상태. (라) 사용자가 Public 공개를 받아들임, 모든 커밋 토큰 검사 0건, git push -u origin strataStudio, HEAD = origin/strataStudio = e545615, 원격 HEAD가 strataStudio와 같은 해시(기본 브랜치로 추정, GitHub 화면 미확인). (마) 옛 저장소에서 studio/, APP_PLAN.md, ARCHITECTURE.md, VML_SPEC.md 삭제, MOVED.md 추가, 커밋 240c4fc, comfyui-stratadisk main에 push, 남은 studio/__pycache__ 삭제. 옛 저장소 맨 위 __pycache__는 ComfyUI가 노드를 불러올 때 생기는 무시 대상. (바) 이 기록.
   - 조사(b8b21d9 기준, 실측): 맨 위 __init__.py(StrataDisk LTX Loader)와 generic.py는 studio를 import하지 않는다. studio 밖의 .py/.bat/.json에 'studio'가 없다. 레시피 workflow 노드 16종에 StrataDisk 노드가 없다. studio는 파일 위치 기준 경로만 쓰고, recipe launcher는 이름 정보뿐이다. 새 폴더는 비어 있었다. studio 0.2MB.
   - 방법: (가) 기존 저장소를 git clone해 기록을 유지하고, 바로 origin을 https://github.com/hoonoh57/comfyui.git 으로 바꾼다(그대로 두면 comfyui-stratadisk로 push될 위험). 로컬 브랜치 이름을 strataStudio로 바꾼다 (나) 새 저장소에서 __init__.py, generic.py를 지우고 커밋한다. studio/, APP_PLAN.md, ARCHITECTURE.md, VML_SPEC.md, SESSION_NEXT.md, HANDOFF.md, workflows/는 남긴다 (다) 새 위치에서 시험 7개, story1 batch --status 9/9, capability_v1 dry run 38개를 확인한다 (라) 사용자가 공개 범위(Public)를 확인한 뒤 git push -u origin strataStudio (마) 원래 저장소에서 studio/, APP_PLAN.md, ARCHITECTURE.md, VML_SPEC.md를 지우고 MOVED.md를 넣어 커밋, push한다. StrataDisk 노드는 그대로 두고 staged_ltx25가 import한다 (바) 8-1과 8-2의 저장소 경로와 첫 확인(HEAD와 origin/strataStudio 해시 비교)을 고친다.
   - GitHub(사용자 결정): 브랜치 방식. 저장소 hoonoh57/comfyui(Public, 빈 저장소) 하나에 프로젝트마다 브랜치를 두고, StrataStudio는 strataStudio 브랜치. 빈 저장소에 처음 push한 브랜치가 기본 브랜치가 된다(추정).
-- 다음 할 일: 로드맵 P0 저장소 이전 (가)~(바), 그다음 E1(headless Qwen + Ideogram 앵커). 위 사용자 요청(S6~S9, seed 추가, @char:taeho)은 E1 뒤 headless로 처리하는 것을 기본안으로 한다.
-- 지금까지 커밋: M1 코드 65beb1b, VML_SPEC 초안 2 53464f4, M2 준비 6045939, M2 결과 5fc250c, M3 1부 2ce0d5e, 개정 4 84b23e6, M3 2부(실험 모드 컴파일) 7f781a1, M3 예제 020a35b, 개정 5 c90ae91, M3 3부(실행기) 563fd67, 중간 기록 59ab8dc, 첫 생성 기록 742ef1f, 자동 비교 기록 8a53f82, ref_slots 확인 기록 2e0bf9f, M3 4부(승격) 0a68629, 세션 마감 기록 e5c4151, 개정 6 운영 목표 2b7d987, item 5 기록 b93799e, 개정 7 83739b8, 참조 축소 c5dad15, 보정 기록 16bbcdd, 스토리보드 시험 기록 659ee11, M3 5부(presets) 284040d, M3 6부(batch, board) 2efe174, 시험 목록 a9a54d5, 8장 (2) 완료 기록 b8b21d9, 개정 8 전체 설계 ARCHITECTURE.md(이 커밋, push함).
+- 다음 할 일: 로드맵 E1(headless Qwen + Ideogram 앵커). 위 사용자 요청(S6~S9, seed 추가, @char:taeho)은 E1 뒤 headless로 처리하는 것을 기본안으로 한다.
+- 지금까지 커밋: M1 코드 65beb1b, VML_SPEC 초안 2 53464f4, M2 준비 6045939, M2 결과 5fc250c, M3 1부 2ce0d5e, 개정 4 84b23e6, M3 2부(실험 모드 컴파일) 7f781a1, M3 예제 020a35b, 개정 5 c90ae91, M3 3부(실행기) 563fd67, 중간 기록 59ab8dc, 첫 생성 기록 742ef1f, 자동 비교 기록 8a53f82, ref_slots 확인 기록 2e0bf9f, M3 4부(승격) 0a68629, 세션 마감 기록 e5c4151, 개정 6 운영 목표 2b7d987, item 5 기록 b93799e, 개정 7 83739b8, 참조 축소 c5dad15, 보정 기록 16bbcdd, 스토리보드 시험 기록 659ee11, M3 5부(presets) 284040d, M3 6부(batch, board) 2efe174, 시험 목록 a9a54d5, 8장 (2) 완료 기록 b8b21d9, 개정 8 전체 설계 ARCHITECTURE.md d5c73d8, P0 이전(노드 파일 삭제) e545615, 옛 저장소 정리 240c4fc(comfyui-stratadisk), P0 기록(이 커밋, push함).
 - CLI: E:\video\comfyui\python_embeded\python.exe studio\cli.py -h (데이터 폴더 기본값 E:\video\studio_data, --data나 STUDIO_DATA로 변경). 시험: python studio\test_m1.py, test_m3.py, test_exec.py, test_promote.py, test_refsize.py, test_quality.py, test_batch.py (임시 폴더만 씀). 일괄: studio\cli.py batch studio\tests\capability_v1.json --status | --dry-run DIR | (생성), board ... --by-group
 - 수동 컴파일 예: studio\cli.py compile M3_lab S01-01 --take-file studio\examples\M3_lab_take_m2.json --prompt-file studio\examples\M3_lab_S01-01.prompt.txt --out E:\video\studio_data\m3\compiled_manual.json
 - 생성 예: studio\cli.py run M3_lab S01-01 --take-file studio\examples\M3_lab_take_m2.json --prompt-file studio\examples\M3_lab_S01-01.prompt.txt (결과 E:\video\studio_data\items\M3_lab\S01-01\<item id>.png, 목록 studio\cli.py items --shot S01-01, 판정 studio\cli.py item-note <id> --note "..." --selected 1). M2 성공 seed로 만들려면 --take-file E:\video\studio_data\m3\take_m2_seed19.json(저장소 밖, seed 786837016766766). 자동 방식은 studio\cli.py run M3_lab S01-01. 참조 3장 방식은 --take-file E:\video\studio_data\m3\take_refs3.json --prompt-file E:\video\studio_data\m3\refs3.prompt.txt(저장소 밖).
 - 승격 예: studio\cli.py item-promote 4 @char:minho_lab --role full --tag m3 --canon "..." (새 이름만 받는다. 잘못 만들었으면 asset-delete로 지운다. 프로젝트가 lock한 에셋은 지워지지 않는다)
 
 ### 8-1. 세션 시작 절차
-1. 저장소 폴더(E:\video\comfyui\ComfyUI\custom_nodes\ComfyUI-StrataDisk)에서 `git status --short`와 `git log -1 --oneline`을 실행한다.
+1. 저장소 폴더(E:\video\projects\strataStudio, 브랜치 strataStudio)에서 `git fetch origin`, `git status --short`, `git rev-parse --short HEAD`, `git rev-parse --short origin/strataStudio`를 실행한다(해시 비교, 8-3).
 2. 결과가 8-2 기록과 같은지 확인한다. 다르면 다음 단계를 시작하기 전에 차이의 원인부터 확인한다.
 3. 문서는 GitHub raw 주소가 아니라 로컬 파일(또는 커밋 해시가 들어간 주소)로 읽는다. raw main 주소는 옛 내용을 줄 수 있다(2026-12-17 M1 세션에서 옛 APP_PLAN을 읽고 덮어쓸 뻔한 사고, 추정 원인: 캐시).
 
 ### 8-2. 커밋하지 않은 로컬 상태
-- 기록 시각: 2026-12-18 개정 8(전체 설계 ARCHITECTURE.md), 기준: b8b21d9 다음의 문서 커밋. 이 커밋 뒤에 push했다. 첫 확인은 해시 비교로 한다(8-3).
-- git status --short 결과:
-  - `?? SESSION_NEXT.md.bak_20261217_191235`
-  - `?? SESSION_NEXT.md.bak_20261217_193922`
-- *.bak_* 파일은 문서 수정 스크립트가 만든 백업이다. 커밋 대상이 아니며 지워도 된다.
+- 기록 시각: 2026-12-18 P0 저장소 이전 완료, 기준: e545615 다음의 P0 기록 커밋(새 저장소 E:\video\projects\strataStudio, 브랜치 strataStudio). 이 커밋 뒤에 push했다. 첫 확인은 HEAD와 origin/strataStudio 해시 비교로 한다(8-3).
+- git status --short 결과: 비어 있음(새 저장소, 2026-12-18 P0 실측).
+- 옛 저장소(E:\video\comfyui\ComfyUI\custom_nodes\ComfyUI-StrataDisk, origin hoonoh57/comfyui-stratadisk main 240c4fc): StrataDisk 노드(__init__.py, generic.py), workflows/, SESSION_NEXT.md, HANDOFF.md, MOVED.md가 남았다. git status는 .bak 두 줄(SESSION_NEXT.md.bak_20261217_191235, SESSION_NEXT.md.bak_20261217_193922)이고, 문서 수정 스크립트가 만든 백업이라 커밋 대상이 아니며 지워도 된다.
 - 저장소 밖 결과(2026-12-18 8장 (2)): E:\video\studio_data\story1\dry_batch\(새 dry run), storyboard_batch.png(board 결과), E:\video\studio_data\cap_v1\dry\(capability_v1 dry run 38개). story1의 story_run.py, dry_S1~S9, take_S*.json, prompt_S*.txt는 옛 방식 파일이라 지워도 된다(storyboard.png는 비교용으로 둔다).
 - upscale_size.py 없음, __init__.py에 upscale_size 등록 없음. 처리 결정은 M5에서 한다.
 - keyframe_qwen21/workflow_api.json은 저장소의 workflows/anchor_faceswap_qwen21.json이 아니라, M2에서 고친 화면 버전(이미지 로드 3개 중 2개 연결, 성공 프롬프트 포함)을 API 형식으로 내보낸 것이다(2026-12-18, 원본 C:\Users\haoru\Downloads\keyframe_qwen21_api.json, 8831 bytes). 화면 버전 자체는 저장하지 않았다.
@@ -157,7 +156,7 @@
 - MSR(StrataDisk LoRA 문제) 검토는 하지 않았다.
 - 샘플링 속도 원인 후보(2026-12-18 보정 로그, 실측): "Requested to load KVCacheModel"(3242MB)이 나온 생성은 샘플링이 빠르고(cal1, 2, 4: 2.46~2.63 it/s, 약 0.4 s/it), 나오지 않은 생성은 느렸다(cal3 resolution 0: 1.21 s/it, cal5 resolution 1024: 3.32 s/it, item 1~5 resolution 1024: 2.83~4.10 s/it). 참조 토큰이 크면 KV 캐시를 쓰지 않는 것으로 보인다(추정, 조건 미확인). 8-5 M2 시트 방식 24초도 KVCacheModel이었다. final도 resolution을 낮추면(예 768) 빨라질 수 있다 -> final 값을 정할 때 시험한다. 같은 참조, 프롬프트, resolution이면 ComfyUI가 텍스트 인코딩 결과를 재사용한다(cal2 8.15초) -> 시간 비교 때 주의.
 - 완성 장면(키프레임)을 image 1로 넣으면 Qwen 2.1은 그 그림을 편집 원본처럼 다뤄 구도와 동작을 유지했다(item 5, 같은 seed, 1회 관찰). 동작을 바꾸는 방법은 8장 (1)에서 하나씩 시험한다(추정). 생성 그림을 다시 참조로 넣자 대비, 선명도가 커지고 색이 푸르게 바뀌었다(1회 관찰). 승격 에셋을 연쇄로 쓰면 누적될 수 있다(추정).
-- git log --oneline 출력을 변수로 받으면 (HEAD -> main, origin/main) 표시가 빠진다(decorate=auto, 2026-12-18 생성 상자가 이 때문에 멈춤, 추정). 첫 확인은 git rev-parse --short HEAD와 origin/main의 해시를 비교한다.
+- git log --oneline 출력을 변수로 받으면 (HEAD -> main, origin/main) 표시가 빠진다(decorate=auto, 2026-12-18 생성 상자가 이 때문에 멈춤, 추정). 첫 확인은 git rev-parse --short HEAD와 origin/strataStudio의 해시를 비교한다(P0 이후 새 저장소).
 - M6 순서: 사용자 지시(2026-12-18)로 검증 UI를 M4보다 먼저 만든다(M3.5, 8-7). 나머지 M6 화면은 M3.5 결과를 본 뒤 정한다.
 - 승격은 새 이름(v1)만 받는다. 기존 에셋에 버전으로 넣으면 views가 통째로 바뀌어(예: char 얼굴이 키프레임으로) 그 에셋을 쓰는 자동 컴파일이 달라지므로 막았다(0a68629). 기존 에셋에 버전 추가가 필요해지면 그때 정한다. 키프레임용 kind는 없어서 승격 에셋의 kind는 사람이 고른다(2026-12-18은 @char:minho_lab, full).
 - PowerShell에서 cli.py 출력을 파이프로 & $py -c 에 넘기자 입력이 비어 JSON 오류가 났다(2026-12-18, 원인 미확인). 확인 스크립트는 here-string을 $py - 로 넘기거나 임시 파일로 저장해 실행한다.
