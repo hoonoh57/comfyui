@@ -4,6 +4,7 @@ Generation (W0 part 3) still uses the ComfyUI server (executor); E1 swaps it for
 import argparse
 import asyncio
 import json
+import random
 import sys
 import threading
 from pathlib import Path
@@ -131,8 +132,10 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
             reg = Registry(data)
             for i in range(count):
                 t = dict(take)
-                if "seed" in t:
+                if "seed" in take:
                     t["seed"] = take["seed"] + i
+                else:  # empty seed box = a new random seed per image (not the project seed)
+                    t["seed"] = random.randrange(1, 2 ** 48)
                 job["index"] = i
                 try:
                     r = executor.run_take(reg, project, shot, t or None, client=client, timeout=app["timeout"])

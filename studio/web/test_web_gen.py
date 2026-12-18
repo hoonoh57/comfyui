@@ -75,7 +75,7 @@ async def run(tmp):
     reg.create("@char:minho", [("face", str(a))], "a man")
     reg.create("@place:lab", [("full", str(b))], "a lab")
     doc = {"project": {"id": "P", "cast": ["@char:minho"], "place": "@place:lab",
-                       "take": {"recipe": "keyframe_qwen21"}},
+                       "take": {"recipe": "keyframe_qwen21", "seed": 1234}},
            "scenes": [{"id": "SC1", "shots": [{"id": "S01", "chars": ["minho"], "action": "he stands"}]}]}
     reg.save_project("P", doc)
     reg.close()
@@ -127,6 +127,14 @@ async def run(tmp):
                 check(q.status == 400, "run bad shot 400")
             async with s.post(base + "/api/run", json=dict(body, take={"seed": -1})) as q:
                 check(q.status == 400, "run bad seed 400")
+            async with s.post(base + "/api/run", json={"project": "P", "shot": "S01", "take": {"prompt": "p2"},
+                                                      "count": 3}) as q:
+                check(q.status == 200, "run without seed started")
+            j = await wait_job(s, base)
+            check(not j["error"] and len(j["done"]) == 3, "job done 3")
+            async with s.get(base + "/api/items?project=P&shot=S01") as q:
+                sd = {x["seed"] for x in await q.json() if x["id"] in j["done"]}
+            check(len(sd) == 3 and 1234 not in sd, "empty seed: a different random seed per image, not the project seed")
             fake.alive = False
             async with s.post(base + "/api/run", json=body) as q:
                 check(q.status == 503, "comfy down 503")
