@@ -55,7 +55,7 @@ async def run(tmp):
         async with ClientSession() as s:
             async with s.get(base + "/") as q:
                 tx = await q.text()
-            check("cropDialog" in tx and "toSolo" in tx and "기존 에셋의 새 버전" in tx, "index has crop, solo, version UI")
+            check("cropDialog" in tx and "toSolo" in tx and "대체할까요" in tx and "pmode" not in tx, "index has crop, solo, replace UI")
             async with s.post(u, json={"asset_id": "@char:taeho", "canon": "old man"}) as q:
                 r = await q.json()
             check(q.status == 200 and r["asset"]["id"] == "@char:taeho@v1", "plain promote v1 (unchanged path)")
