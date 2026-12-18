@@ -1,4 +1,4 @@
-# StrataStudio 앱 설계 (APP_PLAN.md) - 2026-12-18 개정 6 (레시피 + 에셋 레지스트리 + VML + 실험 모드 + 시트 합성 + UI 전용 운영 목표)
+# StrataStudio 앱 설계 (APP_PLAN.md) - 2026-12-18 개정 7 (레시피 + 에셋 레지스트리 + VML + 실험 모드 + 시트 합성 + UI 전용 운영 목표 + 능력 시험 + 속성 화질)
 
 ## 0. 세션 규칙 (최우선)
 - 새 세션은 이 문서의 0장과 8장(현재 단계)을 읽고 시작한다. 일관성 구조는 VML_SPEC.md, 기술 세부는 SESSION_NEXT.md를 참고한다.
@@ -38,6 +38,7 @@
 - kind: sheet | keyframe | clip | final
 - recipe.json 항목: name, kind, status(verified | experimental), launcher(run_stratadisk.bat | run_stratadisk_hires.bat), max_refs, fields
   - 추가 항목(M3): prompt_style(tags | roles_v1 ..., 자동 프롬프트 방식), max_refs_limit(모델이 받는 최대 참조 수, 실험 모드 상한), outputs(결과를 내는 노드 [{node_id, kind}]), ref_slots(image_ref 칸보다 많은 참조를 연결하는 규칙: 대상 노드와 입력 이름 형식), sheet(시트 합성 규칙 {height, gap, gap_color, resample}, 값은 8-6 실측)
+  - presets(개정 7): 화질 단계별 칸 값 {"draft": {...}, "final": {...}}. take.quality(draft | final)로 고르고, take에 직접 쓴 값이 presets보다 우선한다. 값은 8-7 보정에서 정한다. 앱 코드에는 값을 쓰지 않는다.
   - max_refs는 자동 컴파일의 기본 참조 수다. 넘으면 시트로 합성한다. 수동 refs는 max_refs_limit까지 그대로 넣는다.
 - fields: 바꿔 넣을 칸 목록. 각 칸은 {key, node_id, input, type, default}
   - type: prompt | negative | seed | width | height | steps | image_ref | video_ref | model | choice | number | text
@@ -69,6 +70,7 @@
 | M1 | 에셋 레지스트리 + VML 컴파일러 (생성 없음) | 예제 VML이 참조 목록과 이름표 프롬프트로 컴파일됨, 없는 ID는 오류 |
 | M2 | 모델 선정 시험: 같은 에셋으로 Qwen 2.1, FLUX 3 Klein 비교. MSR은 StrataDisk LoRA 문제 검토 | 키프레임 기본 레시피 결정, 결과 기록 |
 | M3 | 키프레임 생성 연결 (컴파일 -> ComfyUI 실행 -> item 저장 -> 에셋 승격) + 실험 모드(참조 직접 선택 최대 max_refs_limit, 프롬프트 수정) | shot 1개의 키프레임이 VML로 생성됨. 수동 refs와 수동 프롬프트로도 생성되고 compiled에 출처가 기록됨 |
+| M3.5 | 능력 시험(8-7): 속성 화질 보정, 시험 목록, 일괄 실행, 접촉 시트, 검증 UI(시험 보기와 판정, 능력표) | 속성 화질로 38개 1차 생성과 판정이 끝나고 능력표(가능, 조정 필요, 불가능)가 8-7에 기록된다 |
 | M4 | 영상 생성 연결 (키프레임을 가이드로) | shot 1개의 초안 영상 |
 | M5 | 최종 업스케일 (16:9, 9:16, 1K~4K 기본, 사용자 크기 가능) | 고른 clip이 한 번에 최종 파일이 됨 |
 | M6 | 웹 화면(에셋 등록, 참조 선택과 순서, 프롬프트 편집과 자동 초안, 생성, 비교, 판정, 재현, 승격) + 백그라운드화(ComfyUI 시작과 상태, 메모리 확인, 대기열과 진행 표시, 실패 이유 표시) | 사람이 브라우저만으로 에셋 등록부터 생성, 판정, 재현, 승격까지 한다. PowerShell과 ComfyUI 화면을 열지 않는다 |
@@ -89,8 +91,8 @@
   - 박제 후보: 수동 방식 두 가지(얼굴 + 시트 2장 + 성공 프롬프트 = item 1, 얼굴 + 복장 + 장소 3장 = item 4). 3장 방식은 시트가 필요 없고 배경이 정확하지만 약 20초 더 걸린다.
   - 승격(item -> 에셋): studio/promote.py와 CLI item-promote <item id> @<kind>:<name> [--role full] [--canon] [--tag]. done item의 그림을 새 에셋 v1로 복사하고, source에 item, project, shot, recipe, seed, prompt_id, refs, refs_source, prompt_source를 남긴다. item은 바꾸지 않는다. 같은 이름은 거부한다(8-3). test_promote 26개 통과(실측). 커밋 0a68629. 실제 승격(2026-12-18): item 4 -> @char:minho_lab@v1(full, 태그 m3 promoted, canon은 인물, 복장, 장비, 표정만 적고 조명 색은 적지 않음), source item 4, seed 787881902339618, refs @char:minho@v2 / @outfit:grey_work@v2 / @place:lab_night@v2, 그림 896x1184로 item 4와 픽셀 같음, warnings 0(실측). 실제 DB는 에셋 8개, item 4개.
   - 승격 에셋 재사용(2026-12-18 14:00, item 5): image 1 @char:minho_lab@v1(full), image 2 @char:minho@v2(face), 수동 프롬프트(일어서서 웨이퍼를 들고, medium close-up, low angle), seed 787881902339618(item 4와 같음). exit 0, ComfyUI 95.41초, 실행기 97.8초, 2.83s/it, RAM free 2.2->2.1GB(실측). 승격 경로(item -> 에셋 -> 참조 -> 생성 -> item)는 동작한다. 그러나 결과는 item 4와 같은 구도와 동작(앉아서 머리 감쌈, 시계 11:13:25)이고 동작 변경을 따르지 않았다. 대비와 선명도가 과하고 색이 푸르게 바뀌었다(눈 판정). selected 0.
-- M3 남은 순서: (1) 승격 그림으로 동작 바꾸기 시험(같은 프롬프트, 한 번에 하나만 바꿈: 가. 얼굴을 image 1, 승격 그림을 image 2로 나. 편집 지시형 문장 다. 다른 seed) (2) VML_SPEC 5장(실험 모드), 6장(M2 결과) 반영 (3) lab_night canon v3 또는 roles_v1 장소 문장 수정 여부 결정(8-3) (4) 장 마감 뒤 RAM 여유가 클 때 같은 생성으로 샘플링 속도 비교(8-3). (1)과 (2)가 끝나면 M3 완료 판정을 하고, 박제(item 1 또는 item 4 방식)를 정한다. 생성 시험은 장중에도 1장씩 해도 된다(9장). 생성 상자는 RAM 여유 1.0GB 미만이면 멈춘다(8-3).
-- 지금까지 커밋: M1 코드 65beb1b, VML_SPEC 초안 2 53464f4, M2 준비 6045939, M2 결과 5fc250c, M3 1부 2ce0d5e, 개정 4 84b23e6, M3 2부(실험 모드 컴파일) 7f781a1, M3 예제 020a35b, 개정 5 c90ae91, M3 3부(실행기) 563fd67, 중간 기록 59ab8dc, 첫 생성 기록 742ef1f, 자동 비교 기록 8a53f82, ref_slots 확인 기록 2e0bf9f, M3 4부(승격) 0a68629, 세션 마감 기록 e5c4151, 개정 6 운영 목표 2b7d987, item 5 기록(이 커밋, push함).
+- M3 남은 순서(개정 7): (1) 속성 화질 보정(8-7, take 값만으로, 코드 변경 없음) (2) recipe presets + take.quality + 시험 목록 studio/tests/capability_v1.json + 일괄 실행(cli.py batch) + 접촉 시트, 전체 dry run (3) 검증 UI 최소판(시험 보기, 판정 저장, 능력표) (4) 1차 일괄 생성(속성 화질) (5) 판정과 능력표 기록, 조정 필요 재시험, 판정이 어려운 항목은 final 표본 확인 (6) VML_SPEC 5장, 6장 반영. 끝나면 M3과 M3.5 완료, 박제 결정, 그다음 M6 나머지와 M4. item 5의 동작 변경 시험(가, 나, 다)은 시험 I로 옮겼다. 생성 상자는 RAM 여유 1.0GB 미만이면 멈춘다(8-3).
+- 지금까지 커밋: M1 코드 65beb1b, VML_SPEC 초안 2 53464f4, M2 준비 6045939, M2 결과 5fc250c, M3 1부 2ce0d5e, 개정 4 84b23e6, M3 2부(실험 모드 컴파일) 7f781a1, M3 예제 020a35b, 개정 5 c90ae91, M3 3부(실행기) 563fd67, 중간 기록 59ab8dc, 첫 생성 기록 742ef1f, 자동 비교 기록 8a53f82, ref_slots 확인 기록 2e0bf9f, M3 4부(승격) 0a68629, 세션 마감 기록 e5c4151, 개정 6 운영 목표 2b7d987, item 5 기록 b93799e, 개정 7 능력 시험 계획과 속성 화질(이 커밋, push함).
 - CLI: E:\video\comfyui\python_embeded\python.exe studio\cli.py -h (데이터 폴더 기본값 E:\video\studio_data, --data나 STUDIO_DATA로 변경). 시험: python studio\test_m1.py, python studio\test_m3.py, python studio\test_exec.py, python studio\test_promote.py (임시 폴더만 씀)
 - 수동 컴파일 예: studio\cli.py compile M3_lab S01-01 --take-file studio\examples\M3_lab_take_m2.json --prompt-file studio\examples\M3_lab_S01-01.prompt.txt --out E:\video\studio_data\m3\compiled_manual.json
 - 생성 예: studio\cli.py run M3_lab S01-01 --take-file studio\examples\M3_lab_take_m2.json --prompt-file studio\examples\M3_lab_S01-01.prompt.txt (결과 E:\video\studio_data\items\M3_lab\S01-01\<item id>.png, 목록 studio\cli.py items --shot S01-01, 판정 studio\cli.py item-note <id> --note "..." --selected 1). M2 성공 seed로 만들려면 --take-file E:\video\studio_data\m3\take_m2_seed19.json(저장소 밖, seed 786837016766766). 자동 방식은 studio\cli.py run M3_lab S01-01. 참조 3장 방식은 --take-file E:\video\studio_data\m3\take_refs3.json --prompt-file E:\video\studio_data\m3\refs3.prompt.txt(저장소 밖).
@@ -102,7 +104,7 @@
 3. 문서는 GitHub raw 주소가 아니라 로컬 파일(또는 커밋 해시가 들어간 주소)로 읽는다. raw main 주소는 옛 내용을 줄 수 있다(2026-12-17 M1 세션에서 옛 APP_PLAN을 읽고 덮어쓸 뻔한 사고, 추정 원인: 캐시).
 
 ### 8-2. 커밋하지 않은 로컬 상태
-- 기록 시각: 2026-12-18 M3 세션 마감(item 5 기록), 기준: 2b7d987 다음의 APP_PLAN 커밋. 이 커밋 뒤에 push했다. 첫 확인은 해시 비교로 한다(8-3).
+- 기록 시각: 2026-12-18 개정 7(능력 시험 계획, 속성 화질), 기준: b93799e 다음의 APP_PLAN 커밋. 이 커밋 뒤에 push했다. 첫 확인은 해시 비교로 한다(8-3).
 - git status --short 결과:
   - `?? SESSION_NEXT.md.bak_20261217_191235`
   - `?? SESSION_NEXT.md.bak_20261217_193922`
@@ -137,7 +139,7 @@
 - MSR(StrataDisk LoRA 문제) 검토는 하지 않았다.
 - 완성 장면(키프레임)을 image 1로 넣으면 Qwen 2.1은 그 그림을 편집 원본처럼 다뤄 구도와 동작을 유지했다(item 5, 같은 seed, 1회 관찰). 동작을 바꾸는 방법은 8장 (1)에서 하나씩 시험한다(추정). 생성 그림을 다시 참조로 넣자 대비, 선명도가 커지고 색이 푸르게 바뀌었다(1회 관찰). 승격 에셋을 연쇄로 쓰면 누적될 수 있다(추정).
 - git log --oneline 출력을 변수로 받으면 (HEAD -> main, origin/main) 표시가 빠진다(decorate=auto, 2026-12-18 생성 상자가 이 때문에 멈춤, 추정). 첫 확인은 git rev-parse --short HEAD와 origin/main의 해시를 비교한다.
-- M6의 키프레임 화면을 M4(영상)보다 먼저 만들지: 사용자 답 대기(2026-12-18 질문).
+- M6 순서: 사용자 지시(2026-12-18)로 검증 UI를 M4보다 먼저 만든다(M3.5, 8-7). 나머지 M6 화면은 M3.5 결과를 본 뒤 정한다.
 - 승격은 새 이름(v1)만 받는다. 기존 에셋에 버전으로 넣으면 views가 통째로 바뀌어(예: char 얼굴이 키프레임으로) 그 에셋을 쓰는 자동 컴파일이 달라지므로 막았다(0a68629). 기존 에셋에 버전 추가가 필요해지면 그때 정한다. 키프레임용 kind는 없어서 승격 에셋의 kind는 사람이 고른다(2026-12-18은 @char:minho_lab, full).
 - PowerShell에서 cli.py 출력을 파이프로 & $py -c 에 넘기자 입력이 비어 JSON 오류가 났다(2026-12-18, 원인 미확인). 확인 스크립트는 here-string을 $py - 로 넘기거나 임시 파일로 저장해 실행한다.
 
@@ -181,6 +183,17 @@
 - 운영 목표(2026-12-18 사용자 지시, 개정 6): 개발 뒤에는 사람과 LLM이 ComfyUI, PowerShell, 다른 도구 없이 UI(사람)와 HTTP API(LLM)만으로 이미지 선택과 프롬프트로 최선의 결과를 만들고 검증한다. 개발 중에는 ComfyUI 화면과 PowerShell을 확인용으로 쓴다. M1~M5에서 만드는 CLI와 확인 상자는 개발용이고, 같은 기능을 M6 화면과 M7 API가 부른다.
 - 백그라운드화 대상(개발 뒤 사람이 하지 않는 일): ComfyUI 시작, 상태 확인, 재시작(launcher는 레시피 값), RAM과 VRAM 확인(기준은 8-3), 생성 대기열과 진행 표시, 그림 업로드와 시트 합성, 결과 저장, 실패 이유 표시. 프로젝트와 VML을 등록하지 않고 바로 생성하는 빠른 작업도 된다(내부에서 임시 shot으로 처리, 방식은 M6에서 정한다).
 - 검증 수단(UI와 API 공통): 생성 전에 실제로 보낼 그림과 최종 프롬프트를 보여 준다, 결과를 입력 그림과 나란히 본다, 같은 seed로 한 가지만 바꾼 결과를 비교한다, 판정(selected, note)을 저장한다, 기록된 입력으로 재현한다. 자동 품질 점수(얼굴 닮음 등)는 새 패키지가 필요해 보류한다.
+
+### 8-7. 능력 시험 계획 (2026-12-18 사용자 지시, 개정 7)
+- 목적: Qwen 2.1(keyframe_qwen21)이 공통 에셋과 프롬프트(필요하면 추가 이미지)만으로 무엇을 할 수 있는지, 미리 정한 시험을 차례로 돌려 가능, 조정 필요, 불가능으로 나눈다. 한 장씩 사용자에게 묻지 않는다.
+- 공통 에셋: @char:minho@v2(face), @outfit:grey_work@v2(full), @place:lab_night@v2(full), @prop:test_kit@v1, @char:minho_lab@v1(승격). 기준 구성은 item 4 방식(image 1 얼굴, image 2 복장, image 3 장소)과 item 4 프롬프트이고, 시험마다 한 가지만 바꾼다.
+- 시험 분류(v1, 38개): A 기준 재현 2(시트 방식, 참조 3장), B 동작 6(서서 웨이퍼 들기, 걷기, 타이핑, 쭈그려 줍기, 뒤돌아 창가, 전화), C 카메라 5(얼굴 클로즈업, 전신 와이드, 옆모습, 하이앵글, 어깨 너머), D 표정 3(웃음, 분노, 눈물), E 장소 4(같은 방 낮, 같은 방 다른 구석, 프롬프트만 옥상 밤, 프롬프트만 회사 복도), F 의상 3(프롬프트만 흰 가운, 방진복, 정장), G 소품 3(소품 그림을 4번째 참조, 프롬프트만 노트북, 현미경에 웨이퍼 올리기), H 인원 3(프롬프트만 여성 동료 추가, 두 사람 대화, 배경 군중), I 연속성 3(승격 그림 image 2 + 얼굴 image 1, 편집 지시형 문장, 다른 seed), J 참조 구성 3(얼굴만 + 프롬프트, 참조 4장, 자동 컴파일 roles_v1), K 화풍 2(애니메이션, 연필 스케치), L 글자 1(모니터 지정 문구).
+- 추가 이미지: 두 번째 인물, 장소, 의상이 필요하면 프롬프트만으로 만든 결과 중 좋은 것을 승격해서 쓴다(사용자에게 사진을 요구하지 않는 것이 기본).
+- 화질 단계(사용자 지시 2026-12-18): 모든 시험은 속성(draft) 화질로 하고 최종(final) 화질과 따로 둔다. 값은 recipe.json presets에 둔다(4장). final = 지금 값(출력은 image 1 크기, 참조 resolution 1024, steps 25). draft 후보 = 출력 약 512x672(custom_size true), 참조 resolution 512, steps 12~16(추정, 보정에서 정함). 일괄 실행은 모델을 한 번만 불러온다. 한계: 크기가 다르면 같은 seed라도 다른 그림이 나온다(추정) -> 속성에서 고르는 것은 그림이 아니라 구성(참조, 프롬프트)이고, 최종은 그 구성으로 final 재생성 후 고르거나 M5 업스케일로 한다. 저해상도에서 판정이 어려운 항목(L 글자, C 전신의 작은 얼굴)은 final 표본으로 확인한다.
+- 보정(draft 값 정하기): 기준 구성(item 4)과 같은 seed로 설정 3~4개(출력 크기, 참조 resolution, steps 조합)를 생성해 시간과 공통 5항목을 비교한다. 5항목을 통과하는 가장 빠른 설정을 draft로 정한다. 목표 1장 40초 이하, 38개 약 25분 이내(목표, 미측정).
+- 판정: 공통 5항목(지정 인원, 같은 얼굴, 의상 지정대로, 장소 지정대로, 콜라주 없음) + 시험별 목표 1~2항목. 1차는 seed 1개, 통과한 시험만 seed 1개 더. 가능 = 두 seed 모두 전 항목 통과, 조정 필요 = 한 seed만 통과하거나 목표 일부만, 불가능 = 두 seed 모두 목표 실패 또는 얼굴이 무너짐. 조정 필요는 문장이나 참조 구성을 바꿔 한 번 더 시험한다.
+- 실행: 시험 목록은 studio/tests/capability_v1.json(데이터), 일괄 실행은 cli.py batch, 분류별 접촉 시트(시험 id가 붙은 격자 그림)를 만든다. RAM 여유 1.0GB 미만이면 멈추고, 다시 실행하면 끝난 시험은 건너뛴다. 각 item의 compiled에 quality와 실제 칸 값을 남긴다.
+- 검증 UI(M3.5, M6의 첫 부분): 앱(포트 8199, aiohttp)에서 시험별로 참조 그림, 최종 프롬프트, 결과를 나란히 보고 O/△/X와 메모를 저장한다. 결과는 능력표(분류 x 판정)로 보이고 8-7에 기록한다. 1차 판정은 접촉 시트를 보고 assistant가 하고, 사용자는 UI에서 고친다.
 
 ## 9. 기존 자산과 실측 (상세는 SESSION_NEXT.md)
 - 이미지: workflows/anchor_faceswap_qwen21.json (Qwen Image 2.1, 참조 2장), 장당 약 70-75초 (HANDOFF.md)
