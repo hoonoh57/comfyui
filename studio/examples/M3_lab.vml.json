@@ -1,0 +1,37 @@
+{
+  "vml": 1,
+  "project": {
+    "id": "M3_lab",
+    "cast": [
+      "@char:minho"
+    ],
+    "take": {
+      "recipe": "keyframe_qwen21"
+    }
+  },
+  "scenes": [
+    {
+      "id": "S01",
+      "place": "@place:lab_night",
+      "outfit": {
+        "minho": "@outfit:grey_work"
+      },
+      "shots": [
+        {
+          "id": "S01-01",
+          "chars": [
+            "minho"
+          ],
+          "props": [
+            "@prop:test_kit"
+          ],
+          "action": "He sits alone at a metal desk in that room, with the test equipment on the desk in front of him. Both hands press against the sides of his head, fingers in his hair, elbows on the desk, tense furrowed brow, face fully visible and near-frontal. Bare hands, no gloves",
+          "camera": "medium shot, eye level, the desk and equipment clearly visible in the lower part of the frame",
+          "take": {
+            "seed": 787881902339618
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "refs": [
+    "@char:minho",
+    {
+      "sheet": [
+        "@outfit:grey_work",
+        "@place:lab_night"
+      ]
+    }
+  ]
+}
