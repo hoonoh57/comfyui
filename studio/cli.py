@@ -1,6 +1,6 @@
-"""StrataStudio CLI: asset registry + VML compile (no generation). python studio/cli.py -h
-compile options for experiment mode (APP_PLAN 8-6): --take-file (JSON object with refs, prompt, ...),
---prompt-file, --prompt-append, --out (write the compiled JSON to a file)."""
+"""StrataStudio CLI: asset registry, VML compile, run (ComfyUI), items. python studio/cli.py -h
+compile/run take options (APP_PLAN 8-6): --take-file (JSON object: refs, prompt, seed, ...),
+--prompt-file, --prompt-append. run --dry-run DIR writes images and workflow without ComfyUI."""
 import argparse
 import json
 import sys
@@ -21,6 +21,26 @@ def views_arg(items):
     return out
 
 
+def add_take_args(p):
+    p.add_argument("project"); p.add_argument("shot"); p.add_argument("--recipe")
+    p.add_argument("--model"); p.add_argument("--seed", type=int)
+    p.add_argument("--take-file", help="JSON object merged into take (refs, prompt, seed, ...)")
+    p.add_argument("--prompt-file", help="manual prompt file (replaces the auto prompt)")
+    p.add_argument("--prompt-append", help="text added after the prompt")
+
+
+def take_from(args):
+    take = {}
+    if args.take_file:
+        take = json.loads(Path(args.take_file).read_text(encoding="utf-8-sig"))
+        if not isinstance(take, dict):
+            raise ValueError("--take-file must hold a JSON object")
+    take.update({k: v for k, v in (("recipe", args.recipe), ("model", args.model), ("seed", args.seed),
+                                   ("prompt_file", args.prompt_file),
+                                   ("prompt_append", args.prompt_append)) if v is not None})
+    return take or None
+
+
 def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -39,13 +59,18 @@ def main(argv=None):
     sub.add_parser("project-put").add_argument("file")
     sub.add_parser("project-lock").add_argument("project")
     c = sub.add_parser("compile")
-    c.add_argument("project"); c.add_argument("shot"); c.add_argument("--recipe")
-    c.add_argument("--model"); c.add_argument("--seed", type=int)
+    add_take_args(c)
     c.add_argument("--max-refs", type=int)
-    c.add_argument("--take-file", help="JSON object merged into take (refs, prompt, seed, ...)")
-    c.add_argument("--prompt-file", help="manual prompt file (replaces the auto prompt)")
-    c.add_argument("--prompt-append", help="text added after the prompt")
     c.add_argument("--out", help="also write the compiled JSON to this file (UTF-8)")
+    r = sub.add_parser("run", help="compile + run on ComfyUI, store an item")
+    add_take_args(r)
+    r.add_argument("--dry-run", metavar="DIR", help="write images and workflow to DIR, no ComfyUI")
+    r.add_argument("--comfy", default="http://127.0.0.1:8188")
+    r.add_argument("--timeout", type=int, default=1800)
+    it = sub.add_parser("items")
+    it.add_argument("--project"); it.add_argument("--shot"); it.add_argument("--full", action="store_true")
+    n = sub.add_parser("item-note")
+    n.add_argument("id", type=int); n.add_argument("--note"); n.add_argument("--selected", type=int, choices=[0, 1])
     args = ap.parse_args(argv)
 
     reg = Registry(args.data)
@@ -69,20 +94,49 @@ def main(argv=None):
             res = {"saved": doc["project"]["id"]}
         elif args.cmd == "project-lock":
             res = {"locked": lock_document(reg.load_project(args.project), reg)}
-        else:
-            take = {}
-            if args.take_file:
-                take = json.loads(Path(args.take_file).read_text(encoding="utf-8-sig"))
-                if not isinstance(take, dict):
-                    raise ValueError("--take-file must hold a JSON object")
-            take.update({k: v for k, v in (("recipe", args.recipe), ("model", args.model),
-                                           ("seed", args.seed), ("prompt_file", args.prompt_file),
-                                           ("prompt_append", args.prompt_append)) if v is not None})
-            res = compile_shot(reg.load_project(args.project), args.shot, reg,
-                               take or None, args.max_refs)
+        elif args.cmd == "compile":
+            res = compile_shot(reg.load_project(args.project), args.shot, reg, take_from(args), args.max_refs)
             if args.out:
-                Path(args.out).write_text(json.dumps(res, ensure_ascii=False, indent=2),
-                                          encoding="utf-8")
+                Path(args.out).write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
+        else:
+            from studio import executor
+            try:
+                if args.cmd == "run":
+                    if args.dry_run:
+                        res = executor.run_take(reg, args.project, args.shot, take_from(args),
+                                                dry_run=True, out_dir=args.dry_run)
+                    else:
+                        res = executor.run_take(reg, args.project, args.shot, take_from(args),
+                                                client=executor.ComfyClient(args.comfy), timeout=args.timeout)
+                elif args.cmd == "items":
+                    items = executor.Items(reg.data_dir)
+                    try:
+                        res = items.list_items(args.project, args.shot)
+                    finally:
+                        items.close()
+                    if not args.full:
+                        res = [{k: x[k] for k in ("id", "project", "shot", "recipe", "seed", "status", "file",
+                                                  "seconds", "selected", "note", "error")}
+                               for x in res]
+                else:
+                    items = executor.Items(reg.data_dir)
+                    try:
+                        kw = {}
+                        if args.note is not None:
+                            kw["note"] = args.note
+                        if args.selected is not None:
+                            kw["selected"] = args.selected
+                        if kw:
+                            items.get(args.id)
+                            items.update(args.id, **kw)
+                        res = items.get(args.id)
+                    finally:
+                        items.close()
+            except (VmlError, AssetError, ValueError):
+                raise
+            except Exception as e:
+                print(json.dumps({"errors": ["%s: %s" % (type(e).__name__, e)]}, ensure_ascii=False, indent=2))
+                return 1
     except VmlError as e:
         print(json.dumps({"errors": e.errors, "warnings": e.warnings}, ensure_ascii=False, indent=2))
         return 1
