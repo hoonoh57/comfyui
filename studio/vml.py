@@ -1,9 +1,11 @@
-"""VML (JSON form): inheritance (VML_SPEC.md 4) and compiler (VML_SPEC.md 5). No generation."""
+"""VML (JSON form): inheritance (VML_SPEC.md 4) and compiler (VML_SPEC.md 5). No generation.
+M3: a recipe with "prompt_style": "roles_v1" gets role sentences (studio/roles.py, APP_PLAN 8-5)."""
 import copy
 import json
 import re
 from pathlib import Path
 
+from . import roles
 from .recipes import load_recipe
 from .registry import ANY_ID_RE, AssetError, parse_id
 
@@ -14,6 +16,7 @@ SHOT_REF = re.compile(r"^@shot:([A-Za-z0-9_\-]+)\.(first|last)$")
 VIEW_PREF = {"start": ("full", "front"), "char": ("face", "front", "full"),
              "outfit": ("full", "front", "detail"), "place": ("full", "front"),
              "prop": ("detail", "front", "full"), "style": ("full", "front", "detail")}
+PROMPT_STYLES = ("tags", "roles_v1")
 
 
 class VmlError(Exception):
@@ -165,12 +168,13 @@ def compile_shot(doc, shot_id, registry, take=None, max_refs=None, recipe_lookup
         errors.append("%s: must be a list" % key)
         return []
 
-    def add(rec, kind, label, canon_prefix):
+    def add(rec, kind, label, canon_prefix, owner=None):
         view = next((v for r in VIEW_PREF.get(kind, ()) for v in rec["views"] if v["role"] == r),
                     rec["views"][0])
         canon = "%s: %s" % (canon_prefix, rec["canon"]) if rec["canon"] and canon_prefix else None
         entries.append({"asset_id": rec["id"], "view": view["role"], "file": view["path"],
-                        "label": label.format(role=view["role"]), "canon": canon})
+                        "label": label.format(role=view["role"]), "canon": canon,
+                        "kind": kind, "name": rec["name"], "owner": owner, "raw": rec["canon"]})
 
     # 1. start (previous shot frame or any asset)
     start = m.get("start")
@@ -184,7 +188,8 @@ def compile_shot(doc, shot_id, registry, take=None, max_refs=None, recipe_lookup
             else:
                 entries.append({"asset_id": start, "view": sm.group(2), "file": None,
                                 "label": "the starting frame (%s frame of shot %s)"
-                                % (sm.group(2), sm.group(1)), "canon": None})
+                                % (sm.group(2), sm.group(1)), "canon": None,
+                                "kind": "start", "name": None, "owner": None, "raw": ""})
                 warn("start %s is a generated frame; file is filled at run time (M3/M4)" % start)
         else:
             rec = res(start, "start")
@@ -234,7 +239,7 @@ def compile_shot(doc, shot_id, registry, take=None, max_refs=None, recipe_lookup
         if r["name"] in outfit:
             rec = res(outfit[r["name"]], "outfit.%s" % r["name"], "outfit")
             if rec:
-                add(rec, "outfit", r["name"] + "'s outfit", r["name"] + "'s outfit")
+                add(rec, "outfit", r["name"] + "'s outfit", r["name"] + "'s outfit", owner=r["name"])
 
     # 4. place, 5. props, 6. style
     if m.get("place"):
@@ -257,20 +262,26 @@ def compile_shot(doc, shot_id, registry, take=None, max_refs=None, recipe_lookup
                 aux.append({"key": key, "asset_id": rec["id"],
                             "files": [v["path"] for v in rec["views"]]})
 
-    # recipe / max_refs
+    # recipe / max_refs / prompt_style
     recipe = t.get("recipe")
+    info = None
     if not recipe:
         warn("take has no recipe")
-    elif max_refs is None:
+    else:
         try:
             info = recipe_lookup(recipe)
         except ValueError as e:
             errors.append("take.recipe: %s" % e)
-            info = False
-        if info is None:
-            warn("recipe '%s' is not registered yet; max_refs unknown, no limit applied" % recipe)
-        elif info:
-            max_refs = info.get("max_refs")
+        else:
+            if info is None:
+                warn("recipe '%s' is not registered yet; max_refs unknown, no limit applied" % recipe
+                     if max_refs is None else "recipe '%s' is not registered yet" % recipe)
+            elif max_refs is None:
+                max_refs = info.get("max_refs")
+    style = (info or {}).get("prompt_style") or "tags"
+    if style not in PROMPT_STYLES:
+        warn("unknown prompt_style '%s'; using tags" % style)
+        style = "tags"
     if max_refs is not None and (not isinstance(max_refs, int) or max_refs < 1):
         errors.append("max_refs must be a positive integer, got %r" % (max_refs,))
     if errors:
@@ -278,9 +289,12 @@ def compile_shot(doc, shot_id, registry, take=None, max_refs=None, recipe_lookup
 
     slots = entries
     if max_refs and len(entries) > max_refs:
-        keep, rest = entries[:max_refs - 1], entries[max_refs - 1:]
+        keep, rest = entries[:max_refs - 1], roles.sheet_order(entries[max_refs - 1:])
+        for e, pos in zip(rest, roles.positions(len(rest))):
+            e["pos"] = pos
         slots = keep + [{"asset_id": None, "view": "sheet", "file": None, "canon": None,
-                         "sheet": [{k: e[k] for k in ("asset_id", "view", "file")} for e in rest],
+                         "kind": "sheet", "sheet_entries": rest,
+                         "sheet": [{k: e[k] for k in ("asset_id", "view", "file", "pos")} for e in rest],
                          "label": "a reference sheet of: " + "; ".join(e["label"] for e in rest)}]
         warn("%d refs exceed max_refs %d; refs %d-%d go into one sheet image in slot %d "
              "(composited at run time)" % (len(entries), max_refs, max_refs, len(entries), max_refs))
@@ -291,12 +305,16 @@ def compile_shot(doc, shot_id, registry, take=None, max_refs=None, recipe_lookup
             r["sheet"] = e["sheet"]
         refs.append(r)
 
-    lines = ["Image %d is %s." % (i, e["label"]) for i, e in enumerate(slots, 1)]
-    lines += [e["canon"].rstrip(".") + "." for e in entries if e["canon"]]
-    if m.get("action"):
-        lines.append(str(m["action"]).strip().rstrip(".") + ".")
-    if m.get("camera"):
-        lines.append("Camera: %s." % str(m["camera"]).strip().rstrip("."))
+    if style == "roles_v1":
+        prompt = roles.build(slots, m)
+    else:
+        lines = ["Image %d is %s." % (i, e["label"]) for i, e in enumerate(slots, 1)]
+        lines += [e["canon"].rstrip(".") + "." for e in entries if e["canon"]]
+        if m.get("action"):
+            lines.append(str(m["action"]).strip().rstrip(".") + ".")
+        if m.get("camera"):
+            lines.append("Camera: %s." % str(m["camera"]).strip().rstrip("."))
+        prompt = " ".join(lines)
     params = {k: v for k, v in t.items() if k != "recipe"}
     for k in ("aspect", "fps", "seconds", "negative"):
         if k in m:
@@ -304,7 +322,7 @@ def compile_shot(doc, shot_id, registry, take=None, max_refs=None, recipe_lookup
     if max_refs:
         params["max_refs"] = max_refs
     out = {"project": project_id, "shot": shot_id, "recipe": recipe, "refs": refs,
-           "prompt": " ".join(lines), "params": params, "warnings": warnings}
+           "prompt": prompt, "prompt_style": style, "params": params, "warnings": warnings}
     if aux:
         out["aux"] = aux
     return out

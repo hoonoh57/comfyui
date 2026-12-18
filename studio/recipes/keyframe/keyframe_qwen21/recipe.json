@@ -1,0 +1,31 @@
+{
+  "name": "keyframe_qwen21",
+  "kind": "keyframe",
+  "status": "verified",
+  "launcher": "run_stratadisk_hires.bat",
+  "max_refs": 2,
+  "prompt_style": "roles_v1",
+  "source": "ComfyUI API export of anchor_faceswap_qwen21 (M2 edited screen version), 2026-12-18",
+  "outputs": [{"node_id": "461", "kind": "image"}],
+  "fields": [
+    {"key": "ref1", "node_id": "470", "input": "image", "type": "image_ref", "slot": 1, "default": "qwen_ref1.png"},
+    {"key": "ref2", "node_id": "475", "input": "image", "type": "image_ref", "slot": 2, "default": "qwen_ref2.png"},
+    {"key": "prompt", "node_id": "459:484", "input": "on_false", "type": "prompt", "default": ""},
+    {"key": "negative", "node_id": "459:474", "input": "negative_prompt", "type": "negative", "default": ""},
+    {"key": "seed", "node_id": "459:458", "input": "seed", "type": "seed", "default": 0},
+    {"key": "steps", "node_id": "459:458", "input": "steps", "type": "steps", "default": 25},
+    {"key": "resolution", "node_id": "459:474", "input": "resolution", "type": "number", "default": 1024},
+    {"key": "custom_size", "node_id": "459:468", "input": "switch", "type": "choice", "choices": [false, true], "default": false},
+    {"key": "width", "node_id": "459:456", "input": "width", "type": "width", "default": 1024},
+    {"key": "height", "node_id": "459:456", "input": "height", "type": "height", "default": 1024},
+    {"key": "model", "node_id": "459:451", "input": "unet_name", "type": "model", "default": "qwen_image_2.1_int8_convrot.safetensors"},
+    {"key": "filename_prefix", "node_id": "461", "input": "filename_prefix", "type": "text", "default": "studio/keyframe"}
+  ],
+  "notes": [
+    "refine_prompt is node 459:484 switch=false in workflow_api.json and is not exposed (APP_PLAN 8-3: gemma4 PE took over 40 min).",
+    "custom_size=false: output size follows image_1. width/height apply only when custom_size=true.",
+    "negative is unused while cfg=1.",
+    "prompt_style roles_v1: the compiler writes role sentences from refs and canon (studio/roles.py, APP_PLAN 8-5).",
+    "image_1 = face, image_2 = reference sheet (outfit and props on the left, place rightmost)."
+  ]
+}
