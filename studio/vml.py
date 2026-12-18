@@ -1,5 +1,7 @@
 """VML (JSON form): inheritance (VML_SPEC.md 4) and compiler (VML_SPEC.md 5). No generation.
-M3: a recipe with "prompt_style": "roles_v1" gets role sentences (studio/roles.py, APP_PLAN 8-5)."""
+M3: a recipe with "prompt_style": "roles_v1" gets role sentences (studio/roles.py, APP_PLAN 8-5).
+M3 experiment mode (APP_PLAN 8-6): take.refs (manual images, up to recipe max_refs_limit),
+take.prompt / prompt_file / prompt_append. The auto prompt is always kept as auto_prompt."""
 import copy
 import json
 import re
@@ -17,6 +19,7 @@ VIEW_PREF = {"start": ("full", "front"), "char": ("face", "front", "full"),
              "outfit": ("full", "front", "detail"), "place": ("full", "front"),
              "prop": ("detail", "front", "full"), "style": ("full", "front", "detail")}
 PROMPT_STYLES = ("tags", "roles_v1")
+TAKE_NOT_PARAMS = ("recipe", "refs", "prompt", "prompt_file", "prompt_append")
 
 
 class VmlError(Exception):
@@ -92,6 +95,20 @@ def _props(node):
     return p
 
 
+def _take_refs(nodes, take):
+    """take.refs is replaced, not merged: the lowest level that sets it wins (null cuts)."""
+    val = None
+    for node in nodes:
+        tk = _props(node).get("take")
+        if isinstance(tk, dict) and "refs" in tk:
+            val = tk["refs"]
+    if take and "refs" in take:
+        val = take["refs"]
+    if isinstance(val, dict) and set(val) == {"="}:
+        val = val["="]
+    return val
+
+
 def referenced_ids(doc):
     found = []
 
@@ -121,6 +138,23 @@ def lock_document(doc, registry):
     if errs:
         raise VmlError(errs)
     return [registry.lock(doc["project"]["id"], aid) for aid in ids]
+
+
+def _sheet_slot(ents):
+    return {"asset_id": None, "view": "sheet", "file": None, "canon": None, "kind": "sheet",
+            "sheet_entries": ents,
+            "sheet": [{k: e[k] for k in ("asset_id", "view", "file", "pos")} for e in ents],
+            "label": "a reference sheet of: " + "; ".join(e["label"] for e in ents)}
+
+
+def _tags_prompt(slots, flat, m):
+    lines = ["Image %d is %s." % (i, e["label"]) for i, e in enumerate(slots, 1)]
+    lines += [e["canon"].rstrip(".") + "." for e in flat if e.get("canon")]
+    if m.get("action"):
+        lines.append(str(m["action"]).strip().rstrip(".") + ".")
+    if m.get("camera"):
+        lines.append("Camera: %s." % str(m["camera"]).strip().rstrip("."))
+    return " ".join(lines)
 
 
 def compile_shot(doc, shot_id, registry, take=None, max_refs=None, recipe_lookup=load_recipe):
@@ -168,33 +202,59 @@ def compile_shot(doc, shot_id, registry, take=None, max_refs=None, recipe_lookup
         errors.append("%s: must be a list" % key)
         return []
 
-    def add(rec, kind, label, canon_prefix, owner=None):
-        view = next((v for r in VIEW_PREF.get(kind, ()) for v in rec["views"] if v["role"] == r),
-                    rec["views"][0])
-        canon = "%s: %s" % (canon_prefix, rec["canon"]) if rec["canon"] and canon_prefix else None
-        entries.append({"asset_id": rec["id"], "view": view["role"], "file": view["path"],
-                        "label": label.format(role=view["role"]), "canon": canon,
-                        "kind": kind, "name": rec["name"], "owner": owner, "raw": rec["canon"]})
+    def make_entry(rec, kind, view=None, owner=None):
+        if view:
+            v = next((x for x in rec["views"] if x["role"] == view), None)
+            if v is None:
+                return None
+        else:
+            v = next((x for r in VIEW_PREF.get(kind, ()) for x in rec["views"] if x["role"] == r),
+                     rec["views"][0])
+        name = rec["name"]
+        if kind == "char":
+            label, prefix = "%s (%s)" % (name, v["role"]), name
+        elif kind == "outfit":
+            label = "%s's outfit" % (owner or name)
+            prefix = label
+        elif kind == "place":
+            label, prefix = "the location", "Location"
+        elif kind == "prop":
+            label, prefix = "the %s (prop)" % name, name
+        elif kind == "style":
+            label, prefix = "the visual style reference", "Style"
+        else:
+            label, prefix = "the starting frame", None
+        canon = "%s: %s" % (prefix, rec["canon"]) if rec["canon"] and prefix else None
+        return {"asset_id": rec["id"], "view": v["role"], "file": v["path"], "label": label,
+                "canon": canon, "kind": kind, "name": name, "owner": owner, "raw": rec["canon"]}
+
+    def add(rec, kind, owner=None):
+        entries.append(make_entry(rec, kind, owner=owner))
+
+    def shot_entry(sm, where):
+        if sm.group(1) == shot_id:
+            errors.append("%s: a shot cannot start from itself" % where)
+            return None
+        if sm.group(1) not in {sh.get("id") for _, sh in _shots(doc)}:
+            errors.append("%s: shot %s not found in document" % (where, sm.group(1)))
+            return None
+        warn("%s is a generated frame; file is filled at run time (M3/M4)" % sm.group(0))
+        return {"asset_id": sm.group(0), "view": sm.group(2), "file": None,
+                "label": "the starting frame (%s frame of shot %s)" % (sm.group(2), sm.group(1)),
+                "canon": None, "kind": "start", "name": None, "owner": None, "raw": ""}
 
     # 1. start (previous shot frame or any asset)
     start = m.get("start")
     if start:
         sm = SHOT_REF.match(start) if isinstance(start, str) else None
         if sm:
-            if sm.group(1) == shot_id:
-                errors.append("start: a shot cannot start from itself")
-            elif sm.group(1) not in {sh.get("id") for _, sh in _shots(doc)}:
-                errors.append("start: shot %s not found in document" % sm.group(1))
-            else:
-                entries.append({"asset_id": start, "view": sm.group(2), "file": None,
-                                "label": "the starting frame (%s frame of shot %s)"
-                                % (sm.group(2), sm.group(1)), "canon": None,
-                                "kind": "start", "name": None, "owner": None, "raw": ""})
-                warn("start %s is a generated frame; file is filled at run time (M3/M4)" % start)
+            e = shot_entry(sm, "start")
+            if e:
+                entries.append(e)
         else:
             rec = res(start, "start")
             if rec:
-                add(rec, "start", "the starting frame", None)
+                add(rec, "start")
 
     # 2. char faces, 3. outfits
     cast = {}
@@ -234,26 +294,26 @@ def compile_shot(doc, shot_id, registry, take=None, max_refs=None, recipe_lookup
         if key not in names:
             errors.append("outfit: '%s' is not in cast" % key)
     for r in char_recs:
-        add(r, "char", r["name"] + " ({role})", r["name"])
+        add(r, "char")
     for r in char_recs:
         if r["name"] in outfit:
             rec = res(outfit[r["name"]], "outfit.%s" % r["name"], "outfit")
             if rec:
-                add(rec, "outfit", r["name"] + "'s outfit", r["name"] + "'s outfit", owner=r["name"])
+                add(rec, "outfit", owner=r["name"])
 
     # 4. place, 5. props, 6. style
     if m.get("place"):
         rec = res(m["place"], "place", "place")
         if rec:
-            add(rec, "place", "the location", "Location")
+            add(rec, "place")
     for aid in as_list("props"):
         rec = res(aid, "props", "prop")
         if rec:
-            add(rec, "prop", "the %s (prop)" % rec["name"], rec["name"])
+            add(rec, "prop")
     if m.get("style"):
         rec = res(m["style"], "style", "style")
         if rec:
-            add(rec, "style", "the visual style reference", "Style")
+            add(rec, "style")
     aux = []
     for key in ("motion", "voice"):
         for aid in as_list(key):
@@ -284,20 +344,116 @@ def compile_shot(doc, shot_id, registry, take=None, max_refs=None, recipe_lookup
         style = "tags"
     if max_refs is not None and (not isinstance(max_refs, int) or max_refs < 1):
         errors.append("max_refs must be a positive integer, got %r" % (max_refs,))
+
+    # experiment mode: manual refs (APP_PLAN 8-6)
+    def manual_one(spec, where):
+        view = None
+        if isinstance(spec, dict) and "asset" in spec:
+            aid, view = spec.get("asset"), spec.get("view")
+        elif isinstance(spec, str):
+            aid = spec
+        else:
+            errors.append("%s: expected an asset id, {\"asset\": id, \"view\": role} or "
+                          "{\"sheet\": [...]}, got %r" % (where, spec))
+            return None
+        sm = SHOT_REF.match(aid) if isinstance(aid, str) else None
+        if sm:
+            return shot_entry(sm, where)
+        rec = res(aid, where)
+        if not rec:
+            return None
+        if rec["kind"] in ("motion", "voice"):
+            errors.append("%s: %s is not an image reference (use the %s key)"
+                          % (where, rec["id"], rec["kind"]))
+            return None
+        owner = None
+        if rec["kind"] == "outfit":
+            for n, oid in outfit.items():
+                try:
+                    if parse_id(oid)[:2] == ("outfit", rec["name"]):
+                        owner = n
+                        break
+                except AssetError:
+                    pass
+        e = make_entry(rec, rec["kind"], view, owner)
+        if e is None:
+            errors.append("%s: %s has no view '%s' (has: %s)" % (
+                where, rec["id"], view, ", ".join(v["role"] for v in rec["views"])))
+        return e
+
+    refs_raw = _take_refs((proj, scene, shot), take)
+    manual = None
+    if refs_raw is not None:
+        if not isinstance(refs_raw, list) or not refs_raw:
+            errors.append("take.refs must be a non-empty list")
+        else:
+            manual = []
+            for i, spec in enumerate(refs_raw, 1):
+                where = "take.refs[%d]" % i
+                if isinstance(spec, dict) and "sheet" in spec:
+                    parts = spec["sheet"]
+                    if not isinstance(parts, list) or not parts:
+                        errors.append("%s: sheet must be a non-empty list" % where)
+                        continue
+                    ents = []
+                    for j, p in enumerate(parts, 1):
+                        if isinstance(p, dict) and "sheet" in p:
+                            errors.append("%s.sheet[%d]: a sheet cannot contain a sheet" % (where, j))
+                            continue
+                        e = manual_one(p, "%s.sheet[%d]" % (where, j))
+                        if e:
+                            ents.append(e)
+                    if len(ents) == len(parts):
+                        for e, pos in zip(ents, roles.positions(len(ents))):
+                            e["pos"] = pos
+                        manual.append(_sheet_slot(ents))
+                else:
+                    e = manual_one(spec, where)
+                    if e:
+                        manual.append(e)
+            limit = (info or {}).get("max_refs_limit") or (info or {}).get("max_refs")
+            if limit is None:
+                warn("no max_refs_limit (recipe not registered); manual refs are not limited")
+            elif len(refs_raw) > limit:
+                errors.append("take.refs has %d images, over max_refs_limit %d of recipe '%s'"
+                              % (len(refs_raw), limit, recipe))
+
+    # experiment mode: manual prompt
+    manual_text, prompt_file = None, t.get("prompt_file")
+    if t.get("prompt") is not None and prompt_file:
+        errors.append("take: use only one of prompt and prompt_file")
+    elif t.get("prompt") is not None:
+        if isinstance(t["prompt"], str) and t["prompt"].strip():
+            manual_text = t["prompt"].strip()
+        else:
+            errors.append("take.prompt must be a non-empty string")
+    elif prompt_file:
+        try:
+            manual_text = Path(str(prompt_file)).read_text(encoding="utf-8-sig").strip()
+        except OSError as e:
+            errors.append("take.prompt_file: %s" % e)
+        else:
+            if not manual_text:
+                errors.append("take.prompt_file is empty: %s" % prompt_file)
+    append = t.get("prompt_append")
+    if append is not None and not (isinstance(append, str) and append.strip()):
+        errors.append("take.prompt_append must be a non-empty string")
     if errors:
         raise VmlError(errors, warnings)
 
-    slots = entries
-    if max_refs and len(entries) > max_refs:
-        keep, rest = entries[:max_refs - 1], roles.sheet_order(entries[max_refs - 1:])
-        for e, pos in zip(rest, roles.positions(len(rest))):
-            e["pos"] = pos
-        slots = keep + [{"asset_id": None, "view": "sheet", "file": None, "canon": None,
-                         "kind": "sheet", "sheet_entries": rest,
-                         "sheet": [{k: e[k] for k in ("asset_id", "view", "file", "pos")} for e in rest],
-                         "label": "a reference sheet of: " + "; ".join(e["label"] for e in rest)}]
-        warn("%d refs exceed max_refs %d; refs %d-%d go into one sheet image in slot %d "
-             "(composited at run time)" % (len(entries), max_refs, max_refs, len(entries), max_refs))
+    if manual is not None:
+        slots, refs_source = manual, "manual"
+    else:
+        refs_source = "auto"
+        slots = entries
+        if max_refs and len(entries) > max_refs:
+            keep, rest = entries[:max_refs - 1], roles.sheet_order(entries[max_refs - 1:])
+            for e, pos in zip(rest, roles.positions(len(rest))):
+                e["pos"] = pos
+            slots = keep + [_sheet_slot(rest)]
+            warn("%d refs exceed max_refs %d; refs %d-%d go into one sheet image in slot %d "
+                 "(composited at run time)" % (len(entries), max_refs, max_refs, len(entries), max_refs))
+    flat = [x for s in slots for x in (s.get("sheet_entries") or [s])]
     refs = []
     for i, e in enumerate(slots, 1):
         r = {"slot": i, "asset_id": e["asset_id"], "view": e["view"], "file": e["file"]}
@@ -305,24 +461,26 @@ def compile_shot(doc, shot_id, registry, take=None, max_refs=None, recipe_lookup
             r["sheet"] = e["sheet"]
         refs.append(r)
 
-    if style == "roles_v1":
-        prompt = roles.build(slots, m)
+    auto_prompt = roles.build(slots, m) if style == "roles_v1" else _tags_prompt(slots, flat, m)
+    if manual_text is not None:
+        prompt, prompt_source = manual_text, "manual"
     else:
-        lines = ["Image %d is %s." % (i, e["label"]) for i, e in enumerate(slots, 1)]
-        lines += [e["canon"].rstrip(".") + "." for e in entries if e["canon"]]
-        if m.get("action"):
-            lines.append(str(m["action"]).strip().rstrip(".") + ".")
-        if m.get("camera"):
-            lines.append("Camera: %s." % str(m["camera"]).strip().rstrip("."))
-        prompt = " ".join(lines)
-    params = {k: v for k, v in t.items() if k != "recipe"}
+        prompt, prompt_source = auto_prompt, "auto"
+    if append:
+        prompt = prompt.rstrip() + " " + append.strip()
+        prompt_source = "manual+append" if manual_text is not None else "append"
+    params = {k: v for k, v in t.items() if k not in TAKE_NOT_PARAMS}
     for k in ("aspect", "fps", "seconds", "negative"):
         if k in m:
             params[k] = m[k]
     if max_refs:
         params["max_refs"] = max_refs
     out = {"project": project_id, "shot": shot_id, "recipe": recipe, "refs": refs,
-           "prompt": prompt, "prompt_style": style, "params": params, "warnings": warnings}
+           "refs_source": refs_source, "prompt": prompt, "prompt_source": prompt_source,
+           "prompt_style": style, "auto_prompt": auto_prompt, "params": params,
+           "warnings": warnings}
+    if prompt_file and manual_text is not None:
+        out["prompt_file"] = str(prompt_file)
     if aux:
         out["aux"] = aux
     return out

@@ -1,6 +1,7 @@
-"""M3 self test: role sentences (roles_v1) and sheet positions. No ComfyUI, temp data dir.
-Uses the real recipe studio/recipes/keyframe/keyframe_qwen21/recipe.json.
+"""M3 self test: role sentences (roles_v1), sheet positions, experiment mode (manual refs and prompt).
+No ComfyUI, temp data dir. Uses the real recipe studio/recipes/keyframe/keyframe_qwen21/recipe.json.
 Run: python studio\test_m3.py"""
+import copy
 import shutil
 import struct
 import sys
@@ -9,8 +10,8 @@ import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from studio.registry import Registry  # noqa: E402
-from studio.vml import compile_shot  # noqa: E402
+from studio.registry import AssetError, Registry  # noqa: E402
+from studio.vml import VmlError, compile_shot  # noqa: E402
 
 N = [0]
 
@@ -20,6 +21,16 @@ def ok(cond, msg):
         raise AssertionError("FAIL: " + msg)
     N[0] += 1
     print("PASS %02d %s" % (N[0], msg))
+
+
+def expect_error(fn, needle, msg):
+    try:
+        fn()
+    except VmlError as e:
+        return ok(any(needle in x for x in e.errors), "%s -> %s" % (msg, e.errors))
+    except AssetError as e:
+        return ok(needle in str(e), "%s -> %s" % (msg, e))
+    raise AssertionError("FAIL (no error): " + msg)
 
 
 def png(path, rgb):
@@ -89,6 +100,62 @@ def run(tmp):
         r3 = compile_shot(DOC, "S01-01", reg, take={"recipe": "keyframe_flux3klein"})
         ok(r3["prompt_style"] == "tags" and r3["prompt"].startswith("Image 1 is minho (face).")
            and len(r3["refs"]) == 4, "unregistered recipe keeps M1 name-tag prompt, no sheet")
+
+        # ---- experiment mode (APP_PLAN 8-6) ----
+        ok(r["refs_source"] == "auto" and r["prompt_source"] == "auto" and r["auto_prompt"] == r["prompt"],
+           "auto: sources auto, auto_prompt equals prompt")
+        man = ["@char:minho", {"asset": "@place:lab_night", "view": "full"},
+               {"sheet": ["@outfit:grey_work", "@prop:test_kit"]}]
+        m1 = compile_shot(DOC, "S01-01", reg, take={"refs": man})
+        print(m1["prompt"])
+        ok(m1["refs_source"] == "manual" and [(x["slot"], x["asset_id"], x["view"]) for x in m1["refs"]]
+           == [(1, "@char:minho@v1", "face"), (2, "@place:lab_night@v1", "full"), (3, None, "sheet")],
+           "manual refs: order kept as image 1-3")
+        ok([(x["asset_id"], x["pos"]) for x in m1["refs"][2]["sheet"]] ==
+           [("@outfit:grey_work@v1", "LEFT"), ("@prop:test_kit@v1", "RIGHT")]
+           and not any("exceed" in w for w in m1["warnings"]),
+           "manual sheet: user order LEFT/RIGHT, no automatic sheet over max_refs 2")
+        ok("From the LEFT part of image 3 take only the outfit for minho: grey work jacket" in m1["prompt"]
+           and "From the RIGHT part of image 3 take only the test kit: a cracked" in m1["prompt"],
+           "manual: draft role sentences follow the chosen layout (outfit owner from VML)")
+        ok("The background must be copied from image 2: a laboratory room" in m1["prompt"]
+           and "Do not use the background of image 1, the LEFT part of image 3 or the RIGHT part "
+           "of image 3." in m1["prompt"], "manual: background from the chosen place image")
+        ten = ["@char:minho"] + ["@prop:test_kit"] * 9
+        ok(len(compile_shot(DOC, "S01-01", reg, take={"refs": ten})["refs"]) == 10,
+           "manual: 10 refs accepted (max_refs_limit 10)")
+        expect_error(lambda: compile_shot(DOC, "S01-01", reg, take={"refs": ten + ["@place:lab_night"]}),
+                     "max_refs_limit 10", "manual: 11 refs refused")
+        expect_error(lambda: compile_shot(DOC, "S01-01", reg,
+                                          take={"refs": [{"asset": "@place:lab_night", "view": "face"}]}),
+                     "no view 'face'", "manual: missing view is an error")
+        expect_error(lambda: compile_shot(DOC, "S01-01", reg, take={"refs": ["@char:minho", "@prop:nothing"]}),
+                     "@prop:nothing", "manual: unknown asset is an error")
+        p1 = compile_shot(DOC, "S01-01", reg, take={"prompt": "My own prompt."})
+        ok(p1["prompt"] == "My own prompt." and p1["prompt_source"] == "manual"
+           and p1["auto_prompt"].startswith("A single photograph"),
+           "prompt: manual replaces, auto_prompt kept for comparison")
+        pf = tmp / "p.txt"
+        pf.write_text("\ufeffFile prompt.\n", encoding="utf-8")
+        p2 = compile_shot(DOC, "S01-01", reg, take={"prompt_file": str(pf)})
+        ok(p2["prompt"] == "File prompt." and p2["prompt_source"] == "manual"
+           and p2["prompt_file"] == str(pf), "prompt_file: read (BOM ok), path recorded")
+        p3 = compile_shot(DOC, "S01-01", reg, take={"prompt_append": "Rain on the window."})
+        ok(p3["prompt"] == p3["auto_prompt"] + " Rain on the window." and p3["prompt_source"] == "append",
+           "prompt_append: added after the auto prompt")
+        expect_error(lambda: compile_shot(DOC, "S01-01", reg, take={"prompt": "a", "prompt_file": str(pf)}),
+                     "only one of", "prompt and prompt_file together refused")
+        p4 = compile_shot(DOC, "S01-01", reg, take={"refs": ["@char:minho"], "prompt": "x", "seed": 5})
+        ok(p4["params"] == {"seed": 5, "max_refs": 2}, "params exclude refs and prompt keys")
+        doc2 = copy.deepcopy(DOC)
+        doc2["project"]["take"]["refs"] = ["@char:minho", "@place:lab_night"]
+        doc2["scenes"][0]["shots"][0]["take"]["refs"] = ["@char:minho"]
+        r5 = compile_shot(doc2, "S01-01", reg)
+        ok([x["asset_id"] for x in r5["refs"]] == ["@char:minho@v1"],
+           "take.refs: lowest level replaces (no list union)")
+        r6 = compile_shot(doc2, "S01-02", reg)
+        ok(len(r6["refs"]) == 2 and r6["refs_source"] == "manual",
+           "take.refs inherited from project when the shot has none")
     finally:
         reg.close()
 

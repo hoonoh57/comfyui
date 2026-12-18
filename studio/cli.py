@@ -1,4 +1,6 @@
-"""StrataStudio M1 CLI: asset registry + VML compile (no generation). python studio/cli.py -h"""
+"""StrataStudio CLI: asset registry + VML compile (no generation). python studio/cli.py -h
+compile options for experiment mode (APP_PLAN 8-6): --take-file (JSON object with refs, prompt, ...),
+--prompt-file, --prompt-append, --out (write the compiled JSON to a file)."""
 import argparse
 import json
 import sys
@@ -40,6 +42,10 @@ def main(argv=None):
     c.add_argument("project"); c.add_argument("shot"); c.add_argument("--recipe")
     c.add_argument("--model"); c.add_argument("--seed", type=int)
     c.add_argument("--max-refs", type=int)
+    c.add_argument("--take-file", help="JSON object merged into take (refs, prompt, seed, ...)")
+    c.add_argument("--prompt-file", help="manual prompt file (replaces the auto prompt)")
+    c.add_argument("--prompt-append", help="text added after the prompt")
+    c.add_argument("--out", help="also write the compiled JSON to this file (UTF-8)")
     args = ap.parse_args(argv)
 
     reg = Registry(args.data)
@@ -64,14 +70,23 @@ def main(argv=None):
         elif args.cmd == "project-lock":
             res = {"locked": lock_document(reg.load_project(args.project), reg)}
         else:
-            take = {k: v for k, v in (("recipe", args.recipe), ("model", args.model),
-                                      ("seed", args.seed)) if v is not None}
+            take = {}
+            if args.take_file:
+                take = json.loads(Path(args.take_file).read_text(encoding="utf-8-sig"))
+                if not isinstance(take, dict):
+                    raise ValueError("--take-file must hold a JSON object")
+            take.update({k: v for k, v in (("recipe", args.recipe), ("model", args.model),
+                                           ("seed", args.seed), ("prompt_file", args.prompt_file),
+                                           ("prompt_append", args.prompt_append)) if v is not None})
             res = compile_shot(reg.load_project(args.project), args.shot, reg,
                                take or None, args.max_refs)
+            if args.out:
+                Path(args.out).write_text(json.dumps(res, ensure_ascii=False, indent=2),
+                                          encoding="utf-8")
     except VmlError as e:
         print(json.dumps({"errors": e.errors, "warnings": e.warnings}, ensure_ascii=False, indent=2))
         return 1
-    except (AssetError, ValueError) as e:
+    except (AssetError, ValueError, OSError) as e:
         print(json.dumps({"errors": [str(e)]}, ensure_ascii=False, indent=2))
         return 1
     finally:
