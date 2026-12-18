@@ -216,6 +216,7 @@ async function genInit() {
     } catch (e) { $("gstat").textContent = "불러오지 못함: " + e.message; return; }
     opts($("gproj"), PROJECTS.map(p => p.id), "프로젝트 선택"); fillShots();
     opts($("grecipe"), RECIPES.map(r => r.name), "(프로젝트 설정 레시피)");
+    if (RECIPES.length === 1) $("grecipe").value = RECIPES[0].name;
     opts($("gqual"), uniq(RECIPES.flatMap(r => r.presets)), "(화질 기본)");
     opts($("gasset"), uniq(Object.keys(ASSETS).filter(k => !/@v\d+$/.test(k))), "에셋 선택");
     GEN_READY = true; drawSlots();
@@ -352,6 +353,8 @@ async function toSolo(a) {
   await show("gen");
   if (!$("gproj").value && PROJECTS.length) { $("gproj").value = PROJECTS[0].id; fillShots(); }
   if (!$("gshot").value && $("gshot").options.length > 1) $("gshot").selectedIndex = 1;
+  if (!$("grecipe").value && RECIPES.length) { const pr = RECIPES.find(r => r.name === "keyframe_qwen21") || RECIPES[0]; $("grecipe").value = pr.name; }
+  if (!$("gqual").value && [...$("gqual").options].some(o => o.value === "draft")) $("gqual").value = "draft";
   SLOTS = [[a.id]]; drawSlots();
   $("gseed").value = ""; $("gcount").value = "4";
   $("gprompt").value = SOLO_PROMPT.split("{WHO}").join(a.canon || "person");

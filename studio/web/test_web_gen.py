@@ -135,6 +135,13 @@ async def run(tmp):
             async with s.get(base + "/api/items?project=P&shot=S01") as q:
                 sd = {x["seed"] for x in await q.json() if x["id"] in j["done"]}
             check(len(sd) == 3 and 1234 not in sd, "empty seed: a different random seed per image, not the project seed")
+            reg2 = Registry(data)
+            reg2.save_project("P2", {"project": {"id": "P2", "cast": ["@char:minho"], "place": "@place:lab"},
+                                     "scenes": [{"id": "SC1", "shots": [{"id": "S01", "chars": ["minho"], "action": "x"}]}]})
+            reg2.close()
+            nq = len(fake.queued)
+            async with s.post(base + "/api/run", json={"project": "P2", "shot": "S01", "take": {"prompt": "p"}}) as q:
+                check(q.status == 400 and len(fake.queued) == nq, "run without recipe: 400 before start")
             fake.alive = False
             async with s.post(base + "/api/run", json=body) as q:
                 check(q.status == 503, "comfy down 503")

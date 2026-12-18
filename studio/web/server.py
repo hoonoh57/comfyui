@@ -255,11 +255,13 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
         try:
             project, shot = project_shot(body)
             take = take_of(body)
-            do_compile(project, shot, take)
+            comp = do_compile(project, shot, take)
         except VmlError as e:
             return vml_bad(e)
         except (AssetError, ValueError) as e:
             return bad(str(e))
+        if not comp.get("recipe"):
+            return bad("recipe not set: 레시피를 고르세요 (이 프로젝트에는 레시피 설정이 없습니다)")
         client = app["client_factory"](app["comfy"])
         if not await asyncio.get_running_loop().run_in_executor(None, alive, client):
             return bad("ComfyUI is not running at %s (start ComfyUI first)" % app["comfy"], 503)
