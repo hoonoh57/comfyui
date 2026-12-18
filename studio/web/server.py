@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from studio import executor  # noqa: E402
 from studio import batch as batchmod  # noqa: E402
 from studio.executor import ComfyClient, ExecError, Items  # noqa: E402
-from studio.promote import promote as promote_item  # noqa: E402
+from studio.promote import promote_ex  # noqa: E402
 from studio.recipes import RECIPE_ROOT  # noqa: E402
 from studio.registry import AssetError, Registry, default_data_dir  # noqa: E402
 from studio.vml import VmlError, compile_shot  # noqa: E402
@@ -301,8 +301,9 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
             it.close()
         reg = Registry(data)
         try:
-            res = promote_item(reg, iid, aid, role, canon or None, None)
-        except (AssetError, ExecError) as e:
+            res = promote_ex(reg, iid, aid, role, canon or None, None, crop=body.get("crop"),
+                             new_version=body.get("new_version") is True)
+        except (AssetError, ExecError, OSError) as e:
             return bad(str(e))
         finally:
             reg.close()

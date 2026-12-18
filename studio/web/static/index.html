@@ -37,6 +37,10 @@ textarea{width:100%;box-sizing:border-box;height:48px;margin-top:4px;background:
 .nogen{height:220px;display:flex;align-items:center;justify-content:center;background:#333;color:#ccc;font-size:18px}
 .desc,.goal,.script{font-size:13px;white-space:pre-wrap;margin-top:4px}
 .desc{color:#d7d7d7}.goal{color:#96c8ff}.script{color:#ffd264}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:10;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px;overflow:auto}
+.cropbox{position:relative;user-select:none}
+.cropbox img{display:block;max-width:92vw;max-height:82vh;cursor:crosshair}
+.cropsel{position:absolute;border:2px solid #e0b040;background:rgba(224,176,64,.15);pointer-events:none}
 </style>
 </head>
 <body>
@@ -106,6 +110,7 @@ async function loadAssets() {
     if (v) { const i = el("img"); i.src = fileUrl(v.file); i.title = "views: " + x.views.map(w => w.role).join(", "); i.onclick = () => window.open(i.src); c.append(i); }
     c.append(el("div", "id", x.id));
     c.append(el("div", "small", x.canon + (x.tags.length ? " [" + x.tags.join(", ") + "]" : "")));
+    if (x.kind === "char") { const sb = el("button", null, "단독 인물 그림 생성"); sb.onclick = () => toSolo(x); const sr = el("div", "row"); sr.append(sb); c.append(sr); }
     g.append(c);
   }
 }
@@ -148,24 +153,37 @@ function itemCard(x) {
   const row3 = el("div", "row"); row3.append(g); c.append(row3);
   const pd = el("details"); pd.append(el("summary", "small", "에셋으로 승격"));
   if (x.status === "done") {
-    const pk = el("select"); for (const k of ["char", "outfit", "place", "prop", "style"]) { const o = el("option", null, k); o.value = k; pk.append(o); }
+    const mkSel = pairs => { const s = el("select"); for (const [v, t] of pairs) { const o = el("option", null, t); o.value = v; s.append(o); } return s; };
+    const pk = mkSel(["char", "outfit", "place", "prop", "style"].map(k => [k, k]));
     const pn = el("input"); pn.placeholder = "이름 (영문 소문자, 숫자, _ -)"; pn.size = 18;
-    const pr = el("select"); for (const k of ["full", "face", "front", "side", "back", "detail"]) { const o = el("option", null, k); o.value = k; pr.append(o); }
-    const pc = el("textarea"); pc.placeholder = "설명(canon, 영어 권장): 프롬프트에 들어갈 외형 설명";
+    const pr = mkSel(["full", "face", "front", "side", "back", "detail"].map(k => [k, k]));
+    const parea = mkSel([["all", "범위: 그림 전체"], ["crop", "범위: 잘라내기"]]);
+    const pmode = mkSel([["new", "새 에셋 (이름이 있으면 거부)"], ["ver", "기존 에셋의 새 버전"]]);
+    const pcb = el("button", null, "범위 지정"); pcb.hidden = true;
+    const pprev = el("div", "row");
+    let crop = null;
+    parea.onchange = () => { pcb.hidden = parea.value !== "crop"; if (parea.value !== "crop") { crop = null; pprev.replaceChildren(); } };
+    pcb.onclick = async () => { const r = await cropDialog(fileUrl(x.file)); if (r) { crop = r; pprev.replaceChildren(cropPreview(fileUrl(x.file), r), el("span", "small", "잘라낼 범위")); } };
+    const pc = el("textarea"); pc.placeholder = "설명(canon, 영어 권장). 새 버전에서 비우면 이전 설명 유지";
     const pb = el("button", null, "승격"), pm = el("div", "small");
     pb.onclick = async () => {
       const name = pn.value.trim(), want = "@" + pk.value + ":" + name;
       if (!name) { pm.className = "fail"; pm.textContent = "이름을 넣으세요"; return; }
+      if (parea.value === "crop" && !crop) { pm.className = "fail"; pm.textContent = "'범위 지정'으로 잘라낼 영역을 먼저 고르세요"; return; }
+      const body = {asset_id: want, role: pr.value, canon: pc.value.trim(), new_version: pmode.value === "ver"};
+      if (crop) body.crop = crop;
       pb.disabled = true; pm.className = "small"; pm.textContent = "등록 중...";
       try {
-        const a = await post("/api/items/" + x.id + "/promote", {asset_id: want, role: pr.value, canon: pc.value.trim()});
-        pm.className = "ok"; pm.textContent = "등록됨: " + a.asset.id + " (에셋 탭에서 확인)" + (a.warnings.length ? " 경고: " + a.warnings.join(", ") : ""); GEN_READY = false;
+        const a = await post("/api/items/" + x.id + "/promote", body);
+        pm.className = "ok"; pm.textContent = "등록됨: " + a.asset.id + (crop ? " (잘라냄)" : "") + " - 에셋 탭에서 확인" + (a.warnings.length ? " 경고: " + a.warnings.join(", ") : ""); GEN_READY = false;
       } catch (e) {
         pm.className = "fail";
-        pm.textContent = /already exists/.test(e.message) ? "이미 같은 이름의 에셋이 있습니다: " + want + " (에셋 탭에서 확인하거나 다른 이름을 쓰세요)" : "승격 실패: " + e.message;
+        pm.textContent = /already exists/.test(e.message) ? "이미 같은 이름의 에셋이 있습니다: " + want + ". 등록 방식을 '기존 에셋의 새 버전'으로 바꾸면 다음 버전으로 추가됩니다" : "승격 실패: " + e.message;
       } finally { pb.disabled = false; pm.scrollIntoView({block: "nearest"}); }
     };
-    const r1 = el("div", "row wrap"); r1.append(pk, pn, pr); pd.append(r1, pc, pb, pm);
+    const r1 = el("div", "row wrap"); r1.append(pk, pn, pr);
+    const r2 = el("div", "row wrap"); r2.append(parea, pcb, pmode);
+    pd.append(r1, r2, pprev, pc, pb, pm);
   } else pd.append(el("div", "small", "완료된 그림만 승격할 수 있습니다."));
   c.append(pd);
   return c;
@@ -292,6 +310,50 @@ async function toGen(x) {
   $("gprompt").value = x.prompt || "";
   SLOTS = refsToSlots(x.refs); drawSlots();
   msg("#" + x.id + "의 조건을 가져왔습니다. 바꿀 것만 고친 뒤 생성하세요. 같은 seed면 같은 그림이 나옵니다.");
+}
+function cropDialog(src) {
+  return new Promise(resolve => {
+    const ov = el("div", "ov"), box = el("div", "cropbox"), im = el("img"), sel = el("div", "cropsel");
+    const okb = el("button", "primary", "확정"), cb = el("button", null, "취소"), info = el("span", "small", "그림 위에서 마우스로 끌어 잘라낼 범위를 고르세요");
+    const bar = el("div", "row"); bar.append(okb, cb, info);
+    sel.hidden = true; im.src = src; im.draggable = false;
+    box.append(im, sel); ov.append(bar, box); document.body.append(ov);
+    let st = null, r = null;
+    const pos = e => { const b = im.getBoundingClientRect(); return [Math.min(Math.max((e.clientX - b.left) / b.width, 0), 1), Math.min(Math.max((e.clientY - b.top) / b.height, 0), 1)]; };
+    const draw = () => {
+      const b = im.getBoundingClientRect(), p = box.getBoundingClientRect();
+      sel.hidden = false;
+      sel.style.left = (b.left - p.left + r[0] * b.width) + "px"; sel.style.top = (b.top - p.top + r[1] * b.height) + "px";
+      sel.style.width = ((r[2] - r[0]) * b.width) + "px"; sel.style.height = ((r[3] - r[1]) * b.height) + "px";
+      info.textContent = Math.round((r[2] - r[0]) * im.naturalWidth) + " x " + Math.round((r[3] - r[1]) * im.naturalHeight) + " px";
+    };
+    im.onmousedown = e => { e.preventDefault(); st = pos(e); r = [st[0], st[1], st[0], st[1]]; draw(); };
+    ov.onmousemove = e => { if (!st) return; const q = pos(e); r = [Math.min(st[0], q[0]), Math.min(st[1], q[1]), Math.max(st[0], q[0]), Math.max(st[1], q[1])]; draw(); };
+    ov.onmouseup = () => { st = null; };
+    const close = v => { ov.remove(); resolve(v); };
+    okb.onclick = () => { if (!r || r[2] - r[0] < 0.02 || r[3] - r[1] < 0.02) { info.textContent = "범위가 너무 작습니다. 다시 끌어 주세요"; return; } close(r.map(v => Math.round(v * 10000) / 10000)); };
+    cb.onclick = () => close(null);
+  });
+}
+function cropPreview(src, r) {
+  const c = document.createElement("canvas"), im = new Image();
+  im.onload = () => {
+    const sw = (r[2] - r[0]) * im.naturalWidth, sh = (r[3] - r[1]) * im.naturalHeight, k = 160 / Math.max(sw, sh);
+    c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
+    c.getContext("2d").drawImage(im, r[0] * im.naturalWidth, r[1] * im.naturalHeight, sw, sh, 0, 0, c.width, c.height);
+  };
+  im.src = src; return c;
+}
+const SOLO_PROMPT = "A single studio portrait photograph of exactly one person: the {WHO} shown in image 1. If image 1 shows more than one person, use only the {WHO} and ignore everyone else. Keep the exact face, hair and clothing from image 1. Front view, head and upper body, neutral expression, plain light grey background, soft even lighting. Only one person in the entire image. Not a collage, no split panels, no borders, no text.";
+async function toSolo(a) {
+  GEN_READY = false;
+  await show("gen");
+  if (!$("gproj").value && PROJECTS.length) { $("gproj").value = PROJECTS[0].id; fillShots(); }
+  if (!$("gshot").value && $("gshot").options.length > 1) $("gshot").selectedIndex = 1;
+  SLOTS = [[a.id]]; drawSlots();
+  $("gseed").value = ""; $("gcount").value = "4";
+  $("gprompt").value = SOLO_PROMPT.split("{WHO}").join(a.canon || "person");
+  msg("단독 인물 생성 준비: " + a.id + "를 image 1로 넣었습니다. 프로젝트와 샷은 설정(레시피, 화질)만 쓰고 장면 내용은 쓰지 않습니다. 프롬프트의 인물 설명을 확인하고 생성하세요. 잘 나온 그림은 결과 카드에서 '기존 에셋의 새 버전'으로 승격하세요.");
 }
 let BOARDS = [];
 async function boardInit() {
