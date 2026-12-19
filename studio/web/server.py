@@ -1,4 +1,4 @@
-"""StrataStudio web screen (roadmap W0). The screen calls only this app API; engines stay behind it.
+"""StrataStudio web screen (roadmap W0 + W1). The screen calls only this app API; engines stay behind it.
 Run: python studio/web/server.py [--data DIR] [--port 8199] [--comfy URL], then open http://127.0.0.1:8199
 Generation: --engine headless (default, E1: a studio/engine staged engine runs only while generating; close ComfyUI)
 or --engine comfy (W0 part 3: ComfyUI server via executor)."""
@@ -24,9 +24,10 @@ from studio.promote import promote_ex  # noqa: E402
 from studio.recipes import RECIPE_ROOT  # noqa: E402
 from studio.registry import AssetError, Registry, default_data_dir  # noqa: E402
 from studio.vml import VmlError, compile_shot  # noqa: E402
+from studio.workspace import GENRE_PROFILES, Workspace, WorkspaceError  # noqa: E402
 
 STATIC = Path(__file__).resolve().parent / "static"
-FILE_ROOTS = ("assets", "items")  # only these data folders are served to the browser
+FILE_ROOTS = ("assets", "items", "projects")  # only these data folders are served to the browser
 ITEM_KEYS = ("id", "project", "shot", "kind", "recipe", "seed", "status", "file", "seconds",
              "selected", "note", "error", "created")
 TAKE_KEYS = ("recipe", "refs", "prompt", "prompt_append", "seed", "quality")
@@ -201,7 +202,7 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
                 t = vary(take, variants, i)
                 if "seed" in take:
                     t["seed"] = take["seed"] + i
-                else:  # empty seed box = a new random seed per image (not the project seed)
+                else:
                     t["seed"] = random.randrange(1, 2 ** 48)
                 job["index"] = i
                 try:
@@ -231,7 +232,7 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
                 t = vary(take, variants, i)
                 if "seed" in take:
                     t["seed"] = take["seed"] + i
-                else:  # empty seed box = a new random seed per image
+                else:
                     t["seed"] = random.randrange(1, 2 ** 48)
                 d = jobdir / ("%02d" % (i + 1))
                 r = executor.run_take(reg, project, shot, t, dry_run=True, out_dir=d)
@@ -260,7 +261,7 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
             files = rep.get("files") or []
             if not rep.get("ok") or len(files) != len(iids):
                 raise ExecError("engine failed: %s (log %s)" % (rep.get("error") or rep.get("stop") or "no images",
-                                                              jobdir / "out" / "engine.log"))
+                                                                jobdir / "out" / "engine.log"))
             per = round((time.time() - t0) / len(iids), 2)
             for iid, f in zip(iids, files):
                 dst = data / "items" / project / shot / ("%d.png" % iid)
@@ -298,7 +299,7 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
             reg.close()
         for a in res:
             for v in a["views"]:
-                v.pop("path", None)  # the browser uses /files/<file>, not local paths
+                v.pop("path", None)
         return web.json_response(res)
 
     async def items(request):
@@ -481,6 +482,223 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
                                   "count": len(cells), "done": sum(1 for c in cells if c["item"]),
                                   "cells": cells})
 
+    # ---------- W1: Project-scoped workspace API ----------
+    async def ws_genres(request):
+        return web.json_response(GENRE_PROFILES)
+
+    async def ws_projects_get(request):
+        ws = Workspace(data)
+        try:
+            ws.ensure_sample_project()
+            return web.json_response(ws.list_projects())
+        finally:
+            ws.close()
+
+    async def ws_projects_post(request):
+        body, err = await read_json(request)
+        if err:
+            return err
+        ws = Workspace(data)
+        try:
+            rec = ws.create_project(
+                body.get("id"),
+                body.get("title"),
+                memo=body.get("memo") or "",
+                genres=body.get("genres"),
+                default_quality=body.get("default_quality") or "draft",
+            )
+            return web.json_response(rec, status=201)
+        except WorkspaceError as e:
+            return bad(str(e))
+        finally:
+            ws.close()
+
+    async def ws_project_patch(request):
+        pid = request.match_info["pid"]
+        body, err = await read_json(request)
+        if err:
+            return err
+        ws = Workspace(data)
+        try:
+            rec = ws.update_project(
+                pid,
+                title=body.get("title"),
+                memo=body.get("memo"),
+                genres=body.get("genres"),
+                default_quality=body.get("default_quality"),
+            )
+            return web.json_response(rec)
+        except WorkspaceError as e:
+            return bad(str(e), 404 if "not found" in str(e) else 400)
+        finally:
+            ws.close()
+
+    async def ws_project_delete(request):
+        pid = request.match_info["pid"]
+        ws = Workspace(data)
+        try:
+            return web.json_response(ws.delete_project(pid))
+        except WorkspaceError as e:
+            return bad(str(e), 404 if "not found" in str(e) else 400)
+        finally:
+            ws.close()
+
+    async def ws_scenarios_get(request):
+        pid = request.match_info["pid"]
+        ws = Workspace(data)
+        try:
+            return web.json_response(ws.list_scenarios(pid))
+        except WorkspaceError as e:
+            return bad(str(e), 404)
+        finally:
+            ws.close()
+
+    async def ws_scenarios_post(request):
+        pid = request.match_info["pid"]
+        body, err = await read_json(request)
+        if err:
+            return err
+        ws = Workspace(data)
+        try:
+            rec = ws.create_scenario(
+                pid,
+                body.get("id"),
+                body.get("title"),
+                logline=body.get("logline") or "",
+                world_memo=body.get("world_memo") or "",
+            )
+            return web.json_response(rec, status=201)
+        except WorkspaceError as e:
+            return bad(str(e), 404 if "project not found" in str(e) else 400)
+        finally:
+            ws.close()
+
+    async def ws_scenario_patch(request):
+        pid, sid = request.match_info["pid"], request.match_info["sid"]
+        body, err = await read_json(request)
+        if err:
+            return err
+        ws = Workspace(data)
+        try:
+            rec = ws.update_scenario(
+                pid, sid,
+                title=body.get("title"),
+                logline=body.get("logline"),
+                world_memo=body.get("world_memo"),
+            )
+            return web.json_response(rec)
+        except WorkspaceError as e:
+            return bad(str(e), 404 if "not found" in str(e) else 400)
+        finally:
+            ws.close()
+
+    async def ws_episodes_get(request):
+        pid, sid = request.match_info["pid"], request.match_info["sid"]
+        ws = Workspace(data)
+        try:
+            return web.json_response(ws.list_episodes(pid, sid))
+        except WorkspaceError as e:
+            return bad(str(e), 404)
+        finally:
+            ws.close()
+
+    async def ws_episodes_post(request):
+        pid, sid = request.match_info["pid"], request.match_info["sid"]
+        body, err = await read_json(request)
+        if err:
+            return err
+        ws = Workspace(data)
+        try:
+            rec = ws.create_episode(
+                pid, sid,
+                body.get("id"),
+                body.get("title"),
+                body=body.get("body") or "",
+                source_filename=body.get("source_filename") or "",
+                selected_genre=body.get("selected_genre") or "",
+            )
+            return web.json_response(rec, status=201)
+        except WorkspaceError as e:
+            return bad(str(e), 404 if "not found" in str(e) else 400)
+        finally:
+            ws.close()
+
+    async def ws_episode_get(request):
+        pid, sid, eid = request.match_info["pid"], request.match_info["sid"], request.match_info["eid"]
+        ver = request.query.get("version")
+        ws = Workspace(data)
+        try:
+            return web.json_response(ws.get_episode(pid, sid, eid, version=int(ver) if ver else None))
+        except (WorkspaceError, ValueError) as e:
+            return bad(str(e), 404 if "not found" in str(e) else 400)
+        finally:
+            ws.close()
+
+    async def ws_episode_patch(request):
+        pid, sid, eid = request.match_info["pid"], request.match_info["sid"], request.match_info["eid"]
+        body, err = await read_json(request)
+        if err:
+            return err
+        ws = Workspace(data)
+        try:
+            rec = ws.update_episode(
+                pid, sid, eid,
+                title=body.get("title"),
+                body=body.get("body") if "body" in body else None,
+                source_filename=body.get("source_filename") or "",
+                selected_genre=body.get("selected_genre") if "selected_genre" in body else None,
+            )
+            return web.json_response(rec)
+        except WorkspaceError as e:
+            return bad(str(e), 404 if "not found" in str(e) else 400)
+        finally:
+            ws.close()
+
+    async def ws_assets_get(request):
+        pid = request.match_info["pid"]
+        kind = request.query.get("kind") or None
+        ws = Workspace(data)
+        try:
+            return web.json_response(ws.list_assets(pid, kind=kind))
+        except WorkspaceError as e:
+            return bad(str(e), 404 if "not found" in str(e) else 400)
+        finally:
+            ws.close()
+
+    async def ws_assets_post(request):
+        pid = request.match_info["pid"]
+        body, err = await read_json(request)
+        if err:
+            return err
+        ws = Workspace(data)
+        try:
+            rec = ws.upsert_asset(
+                pid,
+                body.get("kind"),
+                body.get("name"),
+                display_name=body.get("display_name") or "",
+                canon=body.get("canon") or "",
+                status=body.get("status") or "approved",
+                source_episode=body.get("source_episode") or "",
+                linked_global_id=body.get("linked_global_id") or "",
+                meta=body.get("meta"),
+            )
+            return web.json_response(rec, status=201)
+        except WorkspaceError as e:
+            return bad(str(e), 404 if "project not found" in str(e) else 400)
+        finally:
+            ws.close()
+
+    async def ws_asset_delete(request):
+        pid, kind, name = request.match_info["pid"], request.match_info["kind"], request.match_info["name"]
+        ws = Workspace(data)
+        try:
+            return web.json_response(ws.delete_asset(pid, kind, name))
+        except WorkspaceError as e:
+            return bad(str(e), 404)
+        finally:
+            ws.close()
+
     async def files(request):
         p = (data / request.match_info["rel"]).resolve()
         if not p.is_file() or not any((data / r) in p.parents for r in FILE_ROOTS):
@@ -500,6 +718,22 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
     app.router.add_post(r"/api/items/{id:\d+}/promote", item_promote)
     app.router.add_get("/api/boards", boards)
     app.router.add_get("/api/board", board_get)
+    # W1 routes
+    app.router.add_get("/api/ws/genres", ws_genres)
+    app.router.add_get("/api/ws/projects", ws_projects_get)
+    app.router.add_post("/api/ws/projects", ws_projects_post)
+    app.router.add_patch("/api/ws/projects/{pid}", ws_project_patch)
+    app.router.add_delete("/api/ws/projects/{pid}", ws_project_delete)
+    app.router.add_get("/api/ws/projects/{pid}/scenarios", ws_scenarios_get)
+    app.router.add_post("/api/ws/projects/{pid}/scenarios", ws_scenarios_post)
+    app.router.add_patch("/api/ws/projects/{pid}/scenarios/{sid}", ws_scenario_patch)
+    app.router.add_get("/api/ws/projects/{pid}/scenarios/{sid}/episodes", ws_episodes_get)
+    app.router.add_post("/api/ws/projects/{pid}/scenarios/{sid}/episodes", ws_episodes_post)
+    app.router.add_get("/api/ws/projects/{pid}/scenarios/{sid}/episodes/{eid}", ws_episode_get)
+    app.router.add_patch("/api/ws/projects/{pid}/scenarios/{sid}/episodes/{eid}", ws_episode_patch)
+    app.router.add_get("/api/ws/projects/{pid}/assets", ws_assets_get)
+    app.router.add_post("/api/ws/projects/{pid}/assets", ws_assets_post)
+    app.router.add_delete("/api/ws/projects/{pid}/assets/{kind}/{name}", ws_asset_delete)
     app.router.add_get("/files/{rel:.+}", files)
     return app
 

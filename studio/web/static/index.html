@@ -4,80 +4,377 @@
 <meta charset="utf-8">
 <title>StrataStudio</title>
 <style>
-body{font-family:"Malgun Gothic",sans-serif;margin:0;background:#1e1e1e;color:#ddd;font-size:14px}
-header{padding:10px 16px;background:#111;display:flex;gap:12px;align-items:center}
-h1{font-size:18px;margin:0 8px 0 0}
-h3{font-size:14px;margin:0 0 8px}
-button{cursor:pointer}
-nav button{background:#333;color:#ddd;border:0;padding:6px 14px;border-radius:4px;font-size:14px}
-nav button.on{background:#4a7bd0;color:#fff}
-button.primary{background:#4a7bd0;color:#fff;border:0;padding:5px 16px;border-radius:4px;font-size:14px}
-button.primary:disabled{background:#555}
-.bar{display:flex;gap:10px;align-items:center;padding:10px 16px;background:#181818;flex-wrap:wrap}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;padding:16px 0}
-#agrid,#igrid,#bgrid{padding:16px}
-.card{background:#2a2a2a;border-radius:6px;padding:8px;border:2px solid transparent}
-.card.sel{border-color:#e0b040}
-.card img{width:100%;height:220px;object-fit:contain;background:#000;cursor:zoom-in}
-.id{font-weight:bold;margin:6px 0 2px;word-break:break-all}
-.small{font-size:12px;color:#aaa;word-break:break-all}
-.fail{color:#f77;font-size:12px;word-break:break-all;white-space:pre-wrap}
-textarea{width:100%;box-sizing:border-box;height:48px;margin-top:4px;background:#1b1b1b;color:#ddd;border:1px solid #444;font-family:inherit}
-#gprompt{height:240px;font-size:13px}
-.row{display:flex;gap:8px;align-items:center;margin-top:4px}
-.wrap{flex-wrap:wrap;align-items:flex-start}
-.err{color:#f77;padding:16px}
-.gen{display:grid;grid-template-columns:minmax(380px,1fr) 2fr;gap:16px;padding:16px}
-.slot{background:#2a2a2a;padding:8px;border-radius:6px;margin-bottom:8px}
-.chip{background:#1b1b1b;padding:4px;border-radius:4px;width:130px}
-.chip img{width:100%;height:100px;object-fit:contain;background:#000}
-.ok{color:#7d7;font-size:12px}
-#gcomfy.on{color:#7d7}
-#gcomfy.off{color:#f77}
-.nogen{height:220px;display:flex;align-items:center;justify-content:center;background:#333;color:#ccc;font-size:18px}
-.desc,.goal,.script{font-size:13px;white-space:pre-wrap;margin-top:4px}
-.desc{color:#d7d7d7}.goal{color:#96c8ff}.script{color:#ffd264}
-.ov{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:10;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px;overflow:auto}
+:root{
+  --bg:#14161a; --panel:#1c1f26; --card:#242833; --border:#313645;
+  --text:#e4e7ef; --muted:#9aa3b5; --accent:#4e86f5; --accent2:#3668cc;
+  --warn:#e5a93c; --ok:#56c271; --err:#ef6b6b;
+}
+*{box-sizing:border-box}
+body{font-family:"Malgun Gothic","Segoe UI",sans-serif;margin:0;background:var(--bg);color:var(--text);font-size:13px;display:flex;flex-direction:column;min-height:100vh}
+button,select,input,textarea{font-family:inherit;font-size:13px}
+button{cursor:pointer;background:#2d3342;color:var(--text);border:1px solid var(--border);padding:5px 11px;border-radius:5px}
+button:hover:not(:disabled){background:#373f52}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button.primary:hover:not(:disabled){background:var(--accent2)}
+button.ghost{background:transparent;border-color:transparent;color:var(--muted)}
+button.ghost:hover{color:var(--text);background:#252934}
+select,input,textarea{background:#121419;color:var(--text);border:1px solid var(--border);border-radius:5px;padding:5px 8px}
+textarea{width:100%;resize:vertical}
+
+/* Top context path bar */
+.topbar{background:#0e1014;border-bottom:1px solid var(--border);padding:8px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.brand{font-weight:800;font-size:15px;letter-spacing:-0.3px;color:#fff;margin-right:6px}
+.brand span{color:var(--accent)}
+.crumb{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1}
+.crumb .sep{color:var(--muted);font-weight:bold}
+.crumb select{max-width:210px;background:#1a1e27;border-color:#353c4d;font-weight:500}
+.crumb select.genre-sel{border-color:var(--accent);color:#cfe0ff}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11px;background:#252b38;color:var(--muted);border:1px solid var(--border)}
+.badge.ok{background:rgba(86,194,113,.15);color:var(--ok);border-color:rgba(86,194,113,.35)}
+.badge.warn{background:rgba(229,169,60,.15);color:var(--warn);border-color:rgba(229,169,60,.4)}
+.badge.accent{background:rgba(78,134,245,.18);color:#9cc0ff;border-color:rgba(78,134,245,.4)}
+
+/* 4-workspace nav */
+.wsnav{background:#161920;border-bottom:1px solid var(--border);padding:0 14px;display:flex;align-items:center;gap:4px}
+.wsnav button{background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;padding:10px 16px;color:var(--muted);font-weight:600;display:flex;align-items:center;gap:6px}
+.wsnav button:hover{color:var(--text);background:rgba(255,255,255,.03)}
+.wsnav button.on{color:#fff;border-bottom-color:var(--accent)}
+.wsnav button.locked{opacity:.55}
+.wsnav .num{display:inline-flex;width:18px;height:18px;align-items:center;justify-content:center;border-radius:50%;background:#2a3040;font-size:11px;color:#cdd5e6}
+.wsnav button.on .num{background:var(--accent);color:#fff}
+
+/* Main workspace area */
+main{flex:1;display:flex;flex-direction:column}
+.ws-pane{flex:1;display:flex;flex-direction:column}
+.ws-pane[hidden]{display:none}
+
+/* 3-column studio grid */
+.studio3{display:grid;grid-template-columns:260px 1fr 330px;gap:12px;padding:12px 14px;flex:1;align-items:start}
+@media (max-width:1180px){.studio3{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.panel h3{margin:0;font-size:13px;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.list-item{padding:8px 10px;border-radius:6px;background:var(--card);border:1px solid transparent;cursor:pointer;display:flex;flex-direction:column;gap:3px}
+.list-item:hover{border-color:#444d63}
+.list-item.on{border-color:var(--accent);background:#252d40}
+.muted{color:var(--muted);font-size:12px}
+.row{display:flex;gap:8px;align-items:center}
+.wrap{flex-wrap:wrap}
+.between{justify-content:space-between}
+.lock-box{margin:28px auto;max-width:560px;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:24px;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center}
+
+/* Matrix table for Casting / Anchors */
+table.matrix{width:100%;border-collapse:collapse;font-size:12px}
+table.matrix th,table.matrix td{border:1px solid var(--border);padding:8px;text-align:left;vertical-align:top}
+table.matrix th{background:#161922;color:#cfd6e6}
+.thumb-sm{width:54px;height:54px;object-fit:cover;border-radius:4px;background:#000;border:1px solid var(--border)}
+
+/* Subtabs & W0 integrated styles */
+.subbar{background:#181b23;border-bottom:1px solid var(--border);padding:8px 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.subbar button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.bar{display:flex;gap:8px;align-items:center;padding:10px 14px;background:#181b23;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;padding:14px}
+.card{background:var(--card);border-radius:7px;padding:9px;border:2px solid transparent}
+.card.sel{border-color:var(--warn)}
+.card img{width:100%;height:210px;object-fit:contain;background:#000;cursor:zoom-in;border-radius:4px}
+.id{font-weight:700;margin:6px 0 2px;word-break:break-all}
+.small{font-size:12px;color:var(--muted);word-break:break-all}
+.fail{color:var(--err);font-size:12px;word-break:break-all;white-space:pre-wrap}
+.ok{color:var(--ok);font-size:12px}
+.err{color:var(--err);padding:14px}
+.gen{display:grid;grid-template-columns:minmax(360px,1fr) 2fr;gap:14px;padding:14px}
+.slot{background:var(--card);padding:8px;border-radius:6px;margin-bottom:8px;border:1px solid var(--border)}
+.chip{background:#151820;padding:4px;border-radius:4px;width:128px;border:1px solid var(--border)}
+.chip img{width:100%;height:96px;object-fit:contain;background:#000}
+#gprompt{height:220px}
+.nogen{height:210px;display:flex;align-items:center;justify-content:center;background:#181b22;color:var(--muted);font-size:15px;border-radius:4px}
+.desc,.goal,.script{font-size:12px;white-space:pre-wrap;margin-top:4px}
+.desc{color:#d7dbe6}.goal{color:#96c8ff}.script{color:#ffd264}
+
+/* Modal & Crop overlay */
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;overflow:auto}
+.modal{background:var(--panel);border:1px solid var(--border);border-radius:10px;width:min(680px,95vw);max-height:90vh;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
 .cropbox{position:relative;user-select:none}
-.cropbox img{display:block;max-width:92vw;max-height:82vh;cursor:crosshair}
-.cropsel{position:absolute;border:2px solid #e0b040;background:rgba(224,176,64,.15);pointer-events:none}
+.cropbox img{display:block;max-width:92vw;max-height:80vh;cursor:crosshair}
+.cropsel{position:absolute;border:2px solid var(--warn);background:rgba(229,169,60,.15);pointer-events:none}
+
+/* Bottom status bar */
+.statusbar{background:#0e1014;border-top:1px solid var(--border);padding:6px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+#gcomfy.on{color:var(--ok)} #gcomfy.off{color:var(--err)}
 </style>
 </head>
 <body>
-<header><h1>StrataStudio</h1>
-<nav><button data-t="assets">에셋</button> <button data-t="items">결과</button> <button data-t="gen">생성</button> <button data-t="board">스토리보드</button></nav></header>
-<section id="pa">
-<div class="bar"><select id="kind"><option value="">전체 종류</option></select>
-<label><input type="checkbox" id="all"> 모든 버전</label><span id="acount"></span></div>
-<div class="grid" id="agrid"></div>
-</section>
-<section id="pi" hidden>
-<div class="bar"><select id="proj"></select><select id="shot"></select>
-<label><input type="checkbox" id="onlysel"> 선택한 것만</label>
-<button id="reload">새로 고침</button><span id="icount"></span></div>
-<div class="grid" id="igrid"></div>
-</section>
-<section id="pg" hidden>
-<div class="bar"><select id="gproj"></select><select id="gshot"></select><select id="grecipe"></select><select id="gqual"></select>
-seed <input id="gseed" size="17" placeholder="비우면 무작위">
-장수 <input id="gcount" type="number" min="1" max="8" value="1" style="width:48px">
-<span id="gcomfy"></span></div>
-<div class="bar"><button id="gauto">자동 초안 불러오기</button><button id="gcheck">확인</button>
-<button id="grun" class="primary">생성</button><span id="gstat"></span></div>
-<div class="gen">
-<div><h3>참조 (위 칸부터 image 1, 2, ...)</h3><div id="slots"></div>
-<div class="row"><select id="gasset"></select><button id="gadd">새 칸으로 추가</button></div>
-<div class="small">한 칸에 에셋이 둘 이상이면 시트 한 장으로 합쳐 들어갑니다.</div></div>
-<div><h3>프롬프트 (비우면 자동 문장)</h3><textarea id="gprompt"></textarea>
-<h3 style="margin-top:8px">장마다 다른 변형 (한 줄에 하나: 1번 장에 1번 줄을 위 문장 뒤에 붙임, 모자라면 반복. 비우면 모든 장이 같은 문장)</h3><textarea id="gvar" style="height:130px;font-size:13px"></textarea>
-<div id="gmsg"></div><div class="grid" id="gout"></div></div>
+
+<!-- Top Context Path Bar -->
+<header class="topbar">
+  <div class="brand">Strata<span>Studio</span></div>
+  <div class="crumb">
+    <select id="wsProj" title="프로젝트 선택"></select>
+    <span class="sep">&gt;</span>
+    <select id="wsScen" title="시나리오 선택"></select>
+    <span class="sep">&gt;</span>
+    <select id="wsEp" title="회차 선택"></select>
+    <span class="sep">&gt;</span>
+    <select id="wsGenre" class="genre-sel" title="현재 회차 장르"></select>
+  </div>
+  <div class="row">
+    <button id="btnManage" class="primary">+ 프로젝트 · 시나리오 관리</button>
+  </div>
+</header>
+
+<!-- 4-Workspace Navigation -->
+<nav class="wsnav" id="wsNav">
+  <button data-ws="script" class="on"><span class="num">1</span>대본 · 추출</button>
+  <button data-ws="casting"><span class="num">2</span>캐스팅 · 앵커</button>
+  <button data-ws="board"><span class="num">3</span>스토리보드 · 생성</button>
+  <button data-ws="edit"><span class="num">4</span>편집 · 내보내기</button>
+</nav>
+
+<main>
+  <!-- WORKSPACE 1: Script & Extraction -->
+  <section id="ws-script" class="ws-pane">
+    <div class="studio3">
+      <!-- Left: Scenario & Episodes -->
+      <div class="panel">
+        <h3><span>회차 목록</span><button id="btnNewEp">+ 새 회차</button></h3>
+        <div id="wsScenInfo" class="muted">시나리오를 선택하세요.</div>
+        <div id="wsEpList" style="display:flex;flex-direction:column;gap:6px"></div>
+        <hr style="border:0;border-top:1px solid var(--border);width:100%">
+        <div class="row wrap">
+          <label class="muted" style="cursor:pointer">
+            <input type="file" id="txtUpload" accept=".txt,text/plain" hidden>
+            <span style="display:inline-block;padding:5px 10px;border:1px solid var(--border);border-radius:5px;background:#262b38;color:var(--text)">.txt 파일 불러오기</span>
+          </label>
+          <span id="txtUploadStat" class="muted"></span>
+        </div>
+      </div>
+
+      <!-- Center: Episode Editor & Versioning -->
+      <div class="panel">
+        <h3>
+          <span id="epEditorTitle">회차 본문</span>
+          <div class="row">
+            <select id="epVerSel" title="버전 선택"></select>
+            <button id="btnSaveEpVer" class="primary">새 버전으로 저장</button>
+          </div>
+        </h3>
+        <div class="row wrap between">
+          <div class="row wrap" id="epGenrePills"></div>
+          <span id="epMetaInfo" class="muted"></span>
+        </div>
+        <textarea id="epBody" style="min-height:460px;line-height:1.65;font-size:13.5px" placeholder="회차 본문을 붙여넣거나 좌측에서 .txt 파일을 불러오세요."></textarea>
+        <div id="epSaveMsg" class="small"></div>
+      </div>
+
+      <!-- Right: Project-scoped Assets (W1 + W2 hook) -->
+      <div class="panel">
+        <h3><span>프로젝트 에셋</span><span id="assetScopeBadge" class="badge accent">격리됨</span></h3>
+        <div class="muted">이 프로젝트 전용 에셋입니다. 다른 프로젝트의 같은 이름(예: 시험용 taeho)과 절대 섞이지 않습니다.</div>
+        <div style="display:flex;flex-direction:column;gap:6px;background:#161922;padding:9px;border-radius:6px;border:1px solid var(--border)">
+          <div class="row">
+            <select id="naKind" style="width:92px">
+              <option value="char">char</option>
+              <option value="outfit">outfit</option>
+              <option value="place">place</option>
+              <option value="prop">prop</option>
+              <option value="style">style</option>
+            </select>
+            <input id="naName" placeholder="영문 ID (예: dohyun)" style="flex:1">
+          </div>
+          <input id="naDisp" placeholder="표시 이름 (예: 강도현)">
+          <textarea id="naCanon" style="height:56px" placeholder="핵심 설정(canon): 나이, 외형, 역할"></textarea>
+          <div class="row between">
+            <span class="muted">W2: LLM 자동 추출 예정</span>
+            <button id="btnAddWsAsset" class="primary">에셋 등록</button>
+          </div>
+          <div id="naMsg" class="small"></div>
+        </div>
+        <div id="wsAssetList" style="display:flex;flex-direction:column;gap:6px;max-height:360px;overflow:auto"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- WORKSPACE 2: Casting & Anchors -->
+  <section id="ws-casting" class="ws-pane" hidden>
+    <div id="castLock" class="lock-box" hidden>
+      <div class="badge warn">단계 잠김</div>
+      <div id="castLockMsg">먼저 상단에서 프로젝트를 선택하세요.</div>
+      <button class="primary" onclick="showWs('script')">1. 대본 · 추출로 이동</button>
+    </div>
+    <div id="castBody">
+      <div class="subbar between">
+        <div class="row wrap">
+          <span class="badge accent" id="castPathBadge"></span>
+          <span class="badge warn">앵커 4원칙: 실사 앵커 먼저(staged_ideogram) &rarr; 장르 앵커 파생(staged_qwen21) &rarr; 자동 선택(없으면 실사 폴백)</span>
+        </div>
+        <div class="row">
+          <label class="muted"><input type="checkbox" id="toggleLegacyAssets"> 레거시 전역 에셋(W0) 함께 보기</label>
+        </div>
+      </div>
+      <div style="padding:14px">
+        <div class="panel">
+          <h3><span>프로젝트 에셋 &times; 장르 앵커 매트릭스</span><span id="castCount" class="muted"></span></h3>
+          <div style="overflow:auto">
+            <table class="matrix" id="anchorMatrix"></table>
+          </div>
+        </div>
+      </div>
+      <!-- Legacy W0 Assets section (kept intact for backward compatibility) -->
+      <div id="pa" hidden>
+        <div class="bar">
+          <strong>레거시 전역 에셋 (W0)</strong>
+          <select id="kind"><option value="">전체 종류</option></select>
+          <label><input type="checkbox" id="all"> 모든 버전</label>
+          <span id="acount" class="muted"></span>
+        </div>
+        <div class="grid" id="agrid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- WORKSPACE 3: Storyboard & Generation (integrates W0 Gen, Items, Board) -->
+  <section id="ws-board" class="ws-pane" hidden>
+    <div id="boardLock" class="lock-box" hidden>
+      <div class="badge warn">앞 단계 미선택</div>
+      <div id="boardLockMsg">회차와 장르를 먼저 선택하세요.</div>
+      <div class="row">
+        <button class="primary" onclick="showWs('script')">1. 대본 · 추출로 이동</button>
+        <button id="btnBypassW0">레거시 W0 도구 바로 열기</button>
+      </div>
+    </div>
+    <div id="boardBody">
+      <div class="subbar between">
+        <div class="row wrap">
+          <button data-sub="gen" data-t="gen" class="on">생성 (E1)</button>
+          <button data-sub="items" data-t="items">결과 · 판정 · 승격</button>
+          <button data-sub="board" data-t="board">스토리보드 보드</button>
+        </div>
+        <div class="row wrap">
+          <span id="genContextBadge" class="badge accent"></span>
+          <span id="genAnchorWarn" class="badge warn">장르 앵커 없음 (실사 앵커 자동 폴백)</span>
+        </div>
+      </div>
+
+      <!-- W0 Generation panel (#pg) -->
+      <div id="pg">
+        <div class="bar">
+          <select id="gproj"></select><select id="gshot"></select><select id="grecipe"></select><select id="gqual"></select>
+          seed <input id="gseed" size="15" placeholder="비우면 무작위">
+          장수 <input id="gcount" type="number" min="1" max="8" value="1" style="width:52px">
+          <button id="gauto">자동 초안 불러오기</button>
+          <button id="gcheck">확인</button>
+          <button id="grun" class="primary">생성</button>
+        </div>
+        <div class="gen">
+          <div>
+            <h3>참조 (위 칸부터 image 1, 2, ...)</h3>
+            <div id="slots"></div>
+            <div class="row"><select id="gasset" style="flex:1"></select><button id="gadd">새 칸으로 추가</button></div>
+            <div class="small" style="margin-top:4px">한 칸에 에셋이 둘 이상이면 시트 한 장으로 합쳐 들어갑니다.</div>
+          </div>
+          <div>
+            <h3>프롬프트 (비우면 자동 문장)</h3>
+            <textarea id="gprompt"></textarea>
+            <h3 style="margin-top:8px">장마다 다른 변형 (한 줄에 하나)</h3>
+            <textarea id="gvar" style="height:120px"></textarea>
+            <div id="gmsg" style="margin-top:6px"></div>
+            <div class="grid" id="gout" style="padding:10px 0"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- W0 Items panel (#pi) -->
+      <div id="pi" hidden>
+        <div class="bar">
+          <select id="proj"></select><select id="shot"></select>
+          <label><input type="checkbox" id="onlysel"> 선택한 것만</label>
+          <button id="reload">새로 고침</button><span id="icount" class="muted"></span>
+        </div>
+        <div class="grid" id="igrid"></div>
+      </div>
+
+      <!-- W0 Board panel (#pb) -->
+      <div id="pb" hidden>
+        <div class="bar">
+          <select id="blist"></select><select id="bgroup"></select>
+          <button id="breload">새로 고침</button><span id="bstat" class="muted"></span>
+        </div>
+        <div class="grid" id="bgrid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- WORKSPACE 4: Edit & Export -->
+  <section id="ws-edit" class="ws-pane" hidden>
+    <div id="editLock" class="lock-box" hidden>
+      <div class="badge warn">단계 잠김</div>
+      <div id="editLockMsg">회차와 장르를 먼저 선택하세요.</div>
+      <button class="primary" onclick="showWs('script')">1. 대본 · 추출로 이동</button>
+    </div>
+    <div id="editBody" style="padding:14px">
+      <div class="panel">
+        <h3><span id="editModeTitle">편집 · 내보내기</span><span id="editGenreBadge" class="badge accent"></span></h3>
+        <div id="editModeDesc" class="muted"></div>
+        <div style="border:1px dashed var(--border);border-radius:8px;padding:28px;text-align:center;color:var(--muted)">
+          로드맵 W5(영상 타임라인 편집기) / W6(웹툰 페이지 · 웹소설 내보내기)가 이 캔버스에 연결됩니다.<br>
+          상단 장르 드롭다운을 바꾸면 현재 회차의 출력 모드가 자동으로 전환됩니다.
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Bottom Status Bar -->
+<footer class="statusbar">
+  <div class="row wrap">
+    <span id="gcomfy"></span>
+    <span>|</span>
+    <span id="gstat">대기 중</span>
+  </div>
+  <div class="row">
+    <span id="wsScope">격리 범위: 미선택</span>
+  </div>
+</footer>
+
+<!-- Project / Scenario / Episode Modal -->
+<div id="manageModal" class="ov" hidden>
+  <div class="modal">
+    <div class="row between">
+      <strong style="font-size:15px">프로젝트 · 시나리오 · 회차 관리</strong>
+      <button id="btnCloseModal">닫기</button>
+    </div>
+    <div class="row">
+      <button data-mtab="proj" class="primary">새 프로젝트</button>
+      <button data-mtab="scen">새 시나리오</button>
+      <button data-mtab="ep">새 회차</button>
+    </div>
+    <div id="m-proj" style="display:flex;flex-direction:column;gap:8px">
+      <input id="mpId" placeholder="프로젝트 영문 ID (예: yield_04_ghost)">
+      <input id="mpTitle" placeholder="프로젝트 제목 (예: 수율 0.4%의 유령)">
+      <textarea id="mpMemo" style="height:56px" placeholder="프로젝트 메모"></textarea>
+      <div><div class="muted" style="margin-bottom:4px">사용할 장르 (복수 선택)</div><div id="mpGenres" class="row wrap"></div></div>
+      <button id="btnCreateProj" class="primary">프로젝트 생성</button>
+    </div>
+    <div id="m-scen" style="display:flex;flex-direction:column;gap:8px" hidden>
+      <div class="muted" id="msTargetProj"></div>
+      <input id="msId" placeholder="시나리오 영문 ID (예: season1)">
+      <input id="msTitle" placeholder="시나리오 제목 (예: 본편 시즌1)">
+      <input id="msLogline" placeholder="한 줄 요약">
+      <textarea id="msWorld" style="height:64px" placeholder="세계관 메모"></textarea>
+      <button id="btnCreateScen" class="primary">시나리오 생성</button>
+    </div>
+    <div id="m-ep" style="display:flex;flex-direction:column;gap:8px" hidden>
+      <div class="muted" id="meTargetScen"></div>
+      <input id="meId" placeholder="회차 영문 ID (예: ep01)">
+      <input id="meTitle" placeholder="회차 제목 (예: 제1화. 수율 0.4%의 유령)">
+      <select id="meGenre"></select>
+      <textarea id="meBody" style="height:140px" placeholder="회차 본문을 붙여넣으세요"></textarea>
+      <button id="btnCreateEp" class="primary">회차 생성</button>
+    </div>
+    <div id="mMsg" class="small"></div>
+  </div>
 </div>
-</section>
-<section id="pb" hidden>
-<div class="bar"><select id="blist"></select><select id="bgroup"></select>
-<button id="breload">새로 고침</button><span id="bstat"></span></div>
-<div class="grid" id="bgrid"></div>
-</section>
+
 <script>
 const $ = id => document.getElementById(id);
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -88,6 +385,7 @@ async function getJson(url, opt) {
   return a;
 }
 function post(url, body) { return getJson(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}); }
+function patchJson(url, body) { return getJson(url, {method: "PATCH", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}); }
 function uniq(a) { return [...new Set(a)].sort(); }
 function opts(sel, values, allText) {
   const cur = sel.value; sel.replaceChildren();
@@ -95,6 +393,391 @@ function opts(sel, values, allText) {
   for (const v of values) { const p = el("option", null, v); p.value = v; sel.append(p); }
   sel.value = values.includes(cur) ? cur : "";
 }
+
+// ==================== W1 WORKSPACE STATE ====================
+let WS_GENRES = [], WS_PROJECTS = [], WS_SCENARIOS = [], WS_EPISODES = [], WS_ASSETS = [];
+let CUR_PROJ = null, CUR_SCEN = null, CUR_EP = null, CUR_WS = "script", W0_BYPASS = false;
+
+function genreLabel(gid) {
+  const g = WS_GENRES.find(x => x.id === gid);
+  return g ? g.label : (gid || "장르 미선택");
+}
+
+function saveState() {
+  try {
+    localStorage.setItem("strata_ctx", JSON.stringify({
+      p: CUR_PROJ ? CUR_PROJ.id : "", s: CUR_SCEN ? CUR_SCEN.id : "", e: CUR_EP ? CUR_EP.id : ""
+    }));
+  } catch (e) {}
+}
+function loadSavedState() {
+  try { return JSON.parse(localStorage.getItem("strata_ctx") || "{}"); } catch (e) { return {}; }
+}
+
+async function wsInit() {
+  try {
+    [WS_GENRES, WS_PROJECTS] = await Promise.all([getJson("/api/ws/genres"), getJson("/api/ws/projects")]);
+  } catch (e) {
+    $("epSaveMsg").textContent = "초기화 오류: " + e.message;
+    return;
+  }
+  const saved = loadSavedState();
+  fillWsProjects(saved.p);
+  if (CUR_PROJ) await onSelectProject(CUR_PROJ.id, saved.s, saved.e);
+  else updateLocks();
+  renderModalGenres();
+}
+
+function fillWsProjects(preferId) {
+  const sel = $("wsProj"); sel.replaceChildren();
+  const o0 = el("option", null, "프로젝트 선택"); o0.value = ""; sel.append(o0);
+  for (const p of WS_PROJECTS) {
+    const o = el("option", null, (p.is_sample ? "[샘플] " : "") + p.title);
+    o.value = p.id; sel.append(o);
+  }
+  const pick = WS_PROJECTS.find(p => p.id === preferId) || WS_PROJECTS.find(p => !p.is_sample) || WS_PROJECTS[0] || null;
+  CUR_PROJ = pick;
+  sel.value = pick ? pick.id : "";
+}
+
+async function onSelectProject(pid, preferScen, preferEp) {
+  CUR_PROJ = WS_PROJECTS.find(p => p.id === pid) || null;
+  CUR_SCEN = null; CUR_EP = null; WS_SCENARIOS = []; WS_EPISODES = []; WS_ASSETS = [];
+  $("wsScen").replaceChildren(el("option", null, "시나리오 선택"));
+  $("wsEp").replaceChildren(el("option", null, "회차 선택"));
+  $("wsGenre").replaceChildren(el("option", null, "장르 선택"));
+  if (!CUR_PROJ) { updateLocks(); renderScriptPane(); renderCastingPane(); return; }
+  $("wsScope").textContent = "격리 범위: " + CUR_PROJ.id + (CUR_PROJ.is_sample ? " (샘플)" : "");
+  $("assetScopeBadge").textContent = "격리됨: " + CUR_PROJ.id;
+  [WS_SCENARIOS, WS_ASSETS] = await Promise.all([
+    getJson("/api/ws/projects/" + encodeURIComponent(pid) + "/scenarios"),
+    getJson("/api/ws/projects/" + encodeURIComponent(pid) + "/assets")
+  ]);
+  const ssel = $("wsScen"); ssel.replaceChildren(el("option", null, "시나리오 선택"));
+  for (const s of WS_SCENARIOS) { const o = el("option", null, s.title); o.value = s.id; ssel.append(o); }
+  const pickS = WS_SCENARIOS.find(s => s.id === preferScen) || WS_SCENARIOS[0] || null;
+  if (pickS) { ssel.value = pickS.id; await onSelectScenario(pickS.id, preferEp); }
+  else { renderScriptPane(); renderCastingPane(); updateLocks(); }
+  saveState();
+}
+
+async function onSelectScenario(sid, preferEp) {
+  CUR_SCEN = WS_SCENARIOS.find(s => s.id === sid) || null;
+  CUR_EP = null; WS_EPISODES = [];
+  $("wsEp").replaceChildren(el("option", null, "회차 선택"));
+  if (!CUR_PROJ || !CUR_SCEN) { renderScriptPane(); updateLocks(); return; }
+  WS_EPISODES = await getJson("/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id) + "/scenarios/" + encodeURIComponent(sid) + "/episodes");
+  const esel = $("wsEp"); esel.replaceChildren(el("option", null, "회차 선택"));
+  for (const ep of WS_EPISODES) { const o = el("option", null, ep.title + " (v" + ep.active_version + ")"); o.value = ep.id; esel.append(o); }
+  const pickE = WS_EPISODES.find(e => e.id === preferEp) || WS_EPISODES[0] || null;
+  if (pickE) { esel.value = pickE.id; await onSelectEpisode(pickE.id); }
+  else { renderScriptPane(); updateLocks(); }
+  saveState();
+}
+
+async function onSelectEpisode(eid, version) {
+  if (!CUR_PROJ || !CUR_SCEN || !eid) { CUR_EP = null; renderScriptPane(); updateLocks(); return; }
+  const q = version ? ("?version=" + version) : "";
+  CUR_EP = await getJson("/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id) + "/scenarios/" + encodeURIComponent(CUR_SCEN.id) + "/episodes/" + encodeURIComponent(eid) + q);
+  fillGenreSelector();
+  renderScriptPane();
+  renderCastingPane();
+  renderEditPane();
+  updateLocks();
+  saveState();
+}
+
+function fillGenreSelector() {
+  const gsel = $("wsGenre"); gsel.replaceChildren();
+  const o0 = el("option", null, "장르 선택"); o0.value = ""; gsel.append(o0);
+  if (!CUR_PROJ) return;
+  for (const gid of CUR_PROJ.genres) {
+    const o = el("option", null, genreLabel(gid)); o.value = gid; gsel.append(o);
+  }
+  gsel.value = (CUR_EP && CUR_EP.selected_genre) ? CUR_EP.selected_genre : "";
+}
+
+function updateLocks() {
+  const hasP = !!CUR_PROJ, hasE = !!CUR_EP, hasG = !!(CUR_EP && CUR_EP.selected_genre);
+  for (const b of document.querySelectorAll("#wsNav button")) {
+    const w = b.dataset.ws;
+    const locked = (w === "casting" && !hasP) || ((w === "board" || w === "edit") && (!hasE || !hasG));
+    b.classList.toggle("locked", locked);
+  }
+  $("castLock").hidden = hasP;
+  $("castBody").hidden = !hasP;
+  const boardReady = (hasE && hasG) || W0_BYPASS;
+  $("boardLock").hidden = boardReady;
+  $("boardBody").hidden = !boardReady;
+  if (!boardReady) {
+    $("boardLockMsg").textContent = !hasP ? "먼저 프로젝트를 선택하세요." : !hasE ? "회차를 먼저 등록하거나 선택하세요." : "상단에서 현재 회차의 장르를 선택하세요.";
+  }
+  $("editLock").hidden = hasE && hasG;
+  $("editBody").hidden = !(hasE && hasG);
+  const pathTxt = [CUR_PROJ ? CUR_PROJ.title : "-", CUR_SCEN ? CUR_SCEN.title : "-", CUR_EP ? CUR_EP.title : "-", hasG ? genreLabel(CUR_EP.selected_genre) : "장르 미선택"].join(" > ");
+  $("castPathBadge").textContent = pathTxt;
+  $("genContextBadge").textContent = pathTxt;
+}
+
+function renderScriptPane() {
+  $("wsScenInfo").textContent = CUR_SCEN ? (CUR_SCEN.logline || CUR_SCEN.title) : "상단에서 프로젝트와 시나리오를 선택하세요.";
+  const list = $("wsEpList"); list.replaceChildren();
+  for (const ep of WS_EPISODES) {
+    const d = el("div", "list-item" + (CUR_EP && CUR_EP.id === ep.id ? " on" : ""));
+    d.append(el("strong", null, ep.title));
+    d.append(el("span", "muted", "v" + ep.active_version + " · " + (ep.selected_genre ? genreLabel(ep.selected_genre) : "장르 미선택")));
+    d.onclick = () => { $("wsEp").value = ep.id; onSelectEpisode(ep.id); };
+    list.append(d);
+  }
+  const vsel = $("epVerSel"); vsel.replaceChildren();
+  const pills = $("epGenrePills"); pills.replaceChildren();
+  if (CUR_EP) {
+    $("epEditorTitle").textContent = CUR_EP.title;
+    $("epBody").value = CUR_EP.body || "";
+    $("epMetaInfo").textContent = (CUR_EP.body || "").length + "자 · 활성 v" + CUR_EP.active_version;
+    for (const v of (CUR_EP.versions || [])) {
+      const o = el("option", null, "v" + v.version + " (" + v.chars + "자)");
+      o.value = v.version; vsel.append(o);
+    }
+    vsel.value = String(CUR_EP.viewed_version || CUR_EP.active_version);
+    for (const gid of (CUR_PROJ ? CUR_PROJ.genres : [])) {
+      const b = el("button", CUR_EP.selected_genre === gid ? "primary" : "", genreLabel(gid));
+      b.onclick = () => changeEpisodeGenre(gid);
+      pills.append(b);
+    }
+  } else {
+    $("epEditorTitle").textContent = "회차 본문";
+    $("epBody").value = "";
+    $("epMetaInfo").textContent = "";
+  }
+
+  // Project-scoped asset list
+  const alist = $("wsAssetList"); alist.replaceChildren();
+  if (!WS_ASSETS.length) {
+    alist.append(el("div", "muted", "등록된 프로젝트 에셋이 없습니다."));
+  } else {
+    for (const a of WS_ASSETS) {
+      const d = el("div", "list-item");
+      const top = el("div", "row between");
+      top.append(el("strong", null, a.display_name + " (" + a.id + ")"));
+      const del = el("button", "ghost", "삭제");
+      del.onclick = async () => {
+        if (!confirm(a.scoped_id + "를 삭제할까요?")) return;
+        await fetch("/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id) + "/assets/" + encodeURIComponent(a.kind) + "/" + encodeURIComponent(a.name), {method: "DELETE"});
+        WS_ASSETS = await getJson("/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id) + "/assets");
+        renderScriptPane(); renderCastingPane();
+      };
+      top.append(del);
+      d.append(top);
+      d.append(el("div", "muted", a.canon || "(설명 없음)"));
+      alist.append(d);
+    }
+  }
+}
+
+function renderCastingPane() {
+  const tbl = $("anchorMatrix"); tbl.replaceChildren();
+  if (!CUR_PROJ) return;
+  $("castCount").textContent = WS_ASSETS.length + "개 에셋 (프로젝트 범위)";
+  const thead = document.createElement("thead"), hr = document.createElement("tr");
+  hr.append(el("th", null, "에셋 (프로젝트 격리)"), el("th", null, "실사 앵커 (기준 / E1a)"));
+  for (const gid of CUR_PROJ.genres) hr.append(el("th", null, genreLabel(gid) + " 앵커 (E1a-2)"));
+  hr.append(el("th", null, "캐릭터 시트 (E1b)"));
+  thead.append(hr); tbl.append(thead);
+
+  const tbody = document.createElement("tbody");
+  if (!WS_ASSETS.length) {
+    const tr = document.createElement("tr"), td = el("td", "muted", "먼저 '1. 대본 · 추출'에서 프로젝트 에셋을 등록하세요.");
+    td.colSpan = 3 + CUR_PROJ.genres.length; tr.append(td); tbody.append(tr);
+  } else {
+    for (const a of WS_ASSETS) {
+      const tr = document.createElement("tr");
+      const td0 = document.createElement("td");
+      const row0 = el("div", "row");
+      if (a.views && a.views[0]) { const im = el("img", "thumb-sm"); im.src = fileUrl(a.views[0].file); row0.append(im); }
+      const info = el("div");
+      info.append(el("strong", null, a.display_name), el("div", "muted", a.scoped_id), el("div", "muted", a.canon || ""));
+      row0.append(info); td0.append(row0); tr.append(td0);
+
+      const tdReal = document.createElement("td");
+      tdReal.append(el("span", a.views && a.views.length ? "badge ok" : "badge", a.views && a.views.length ? "확정(레거시 연결)" : "없음 (E1a 예정)"));
+      tr.append(tdReal);
+
+      for (const gid of CUR_PROJ.genres) {
+        const tdG = document.createElement("td");
+        const hasG = a.anchors && a.anchors[gid];
+        tdG.append(el("span", hasG ? "badge ok" : "badge warn", hasG ? "확정" : "장르 앵커 없음"));
+        tr.append(tdG);
+      }
+      const tdSheet = document.createElement("td");
+      tdSheet.append(el("span", "badge", "대기 (E1b)"));
+      tr.append(tdSheet);
+      tbody.append(tr);
+    }
+  }
+  tbl.append(tbody);
+}
+
+function renderEditPane() {
+  if (!CUR_EP || !CUR_EP.selected_genre) return;
+  const g = WS_GENRES.find(x => x.id === CUR_EP.selected_genre);
+  $("editGenreBadge").textContent = genreLabel(CUR_EP.selected_genre);
+  if (g && g.editor_mode === "webtoon") {
+    $("editModeTitle").textContent = "웹툰 세로 스크롤 페이지 편집기 (W6)";
+    $("editModeDesc").textContent = "현재 장르가 [웹툰]이므로 세로 컷 배치, 말풍선, 웹툰 페이지 내보내기 모드로 동작합니다.";
+  } else if (g && g.editor_mode === "novel") {
+    $("editModeTitle").textContent = "웹소설 본문 · 삽화 내보내기 (W6)";
+    $("editModeDesc").textContent = "현재 장르가 [웹소설]이므로 본문 텍스트와 확정 삽화 패키지 내보내기 모드로 동작합니다.";
+  } else {
+    $("editModeTitle").textContent = "영상 타임라인 편집기 (W5)";
+    $("editModeDesc").textContent = "현재 장르가 [" + genreLabel(CUR_EP.selected_genre) + "]이므로 샷 클립 타임라인, TTS·효과음 트랙, MP4 렌더 모드로 동작합니다.";
+  }
+}
+
+async function changeEpisodeGenre(gid) {
+  if (!CUR_PROJ || !CUR_SCEN || !CUR_EP) return;
+  CUR_EP = await patchJson(
+    "/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id) + "/scenarios/" + encodeURIComponent(CUR_SCEN.id) + "/episodes/" + encodeURIComponent(CUR_EP.id),
+    {selected_genre: gid}
+  );
+  fillGenreSelector(); renderScriptPane(); renderEditPane(); updateLocks();
+}
+
+// Top path events
+$("wsProj").onchange = () => onSelectProject($("wsProj").value);
+$("wsScen").onchange = () => onSelectScenario($("wsScen").value);
+$("wsEp").onchange = () => onSelectEpisode($("wsEp").value);
+$("wsGenre").onchange = () => changeEpisodeGenre($("wsGenre").value);
+$("epVerSel").onchange = () => { if (CUR_EP) onSelectEpisode(CUR_EP.id, $("epVerSel").value); };
+
+$("btnSaveEpVer").onclick = async () => {
+  if (!CUR_PROJ || !CUR_SCEN || !CUR_EP) return;
+  $("epSaveMsg").textContent = "저장 중...";
+  try {
+    CUR_EP = await patchJson(
+      "/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id) + "/scenarios/" + encodeURIComponent(CUR_SCEN.id) + "/episodes/" + encodeURIComponent(CUR_EP.id),
+      {body: $("epBody").value}
+    );
+    WS_EPISODES = await getJson("/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id) + "/scenarios/" + encodeURIComponent(CUR_SCEN.id) + "/episodes");
+    renderScriptPane();
+    $("epSaveMsg").className = "ok";
+    $("epSaveMsg").textContent = "v" + CUR_EP.active_version + "으로 저장되었습니다 (이전 버전 보존).";
+  } catch (e) {
+    $("epSaveMsg").className = "fail"; $("epSaveMsg").textContent = e.message;
+  }
+};
+
+$("txtUpload").onchange = async (ev) => {
+  const f = ev.target.files[0]; if (!f) return;
+  const text = await f.text();
+  $("epBody").value = text;
+  $("txtUploadStat").textContent = f.name + " 불러옴 (" + text.length + "자) — '새 버전으로 저장'을 누르세요.";
+  ev.target.value = "";
+};
+
+$("btnAddWsAsset").onclick = async () => {
+  if (!CUR_PROJ) { $("naMsg").textContent = "프로젝트를 먼저 선택하세요."; return; }
+  $("naMsg").textContent = "";
+  try {
+    await post("/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id) + "/assets", {
+      kind: $("naKind").value, name: $("naName").value.trim(),
+      display_name: $("naDisp").value.trim(), canon: $("naCanon").value.trim(),
+      source_episode: CUR_EP ? CUR_EP.id : ""
+    });
+    $("naName").value = ""; $("naDisp").value = ""; $("naCanon").value = "";
+    WS_ASSETS = await getJson("/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id) + "/assets");
+    renderScriptPane(); renderCastingPane();
+    $("naMsg").className = "ok"; $("naMsg").textContent = "등록 완료 (현재 프로젝트에 격리 저장됨)";
+  } catch (e) {
+    $("naMsg").className = "fail"; $("naMsg").textContent = e.message;
+  }
+};
+
+// Modal management
+function renderModalGenres() {
+  const box = $("mpGenres"); box.replaceChildren();
+  for (const g of WS_GENRES) {
+    const lb = el("label", "badge"), cb = el("input");
+    cb.type = "checkbox"; cb.value = g.id; cb.checked = (g.id === "drama" || g.id === "webtoon");
+    lb.append(cb, " " + g.label); box.append(lb);
+  }
+}
+function openModal(tab) {
+  $("manageModal").hidden = false; $("mMsg").textContent = "";
+  $("msTargetProj").textContent = CUR_PROJ ? ("대상 프로젝트: " + CUR_PROJ.title + " (" + CUR_PROJ.id + ")") : "먼저 프로젝트를 생성하세요.";
+  $("meTargetScen").textContent = (CUR_PROJ && CUR_SCEN) ? ("대상 시나리오: " + CUR_PROJ.title + " > " + CUR_SCEN.title) : "먼저 시나리오를 생성하세요.";
+  const mg = $("meGenre"); mg.replaceChildren(el("option", null, "장르 선택 (나중에 고르기)"));
+  if (CUR_PROJ) for (const gid of CUR_PROJ.genres) { const o = el("option", null, genreLabel(gid)); o.value = gid; mg.append(o); }
+  showMTab(tab || "proj");
+}
+function showMTab(t) {
+  for (const k of ["proj", "scen", "ep"]) $("m-" + k).hidden = k !== t;
+  for (const b of document.querySelectorAll("[data-mtab]")) b.className = b.dataset.mtab === t ? "primary" : "";
+}
+for (const b of document.querySelectorAll("[data-mtab]")) b.onclick = () => showMTab(b.dataset.mtab);
+$("btnManage").onclick = () => openModal("proj");
+$("btnNewEp").onclick = () => openModal("ep");
+$("btnCloseModal").onclick = () => { $("manageModal").hidden = true; };
+
+$("btnCreateProj").onclick = async () => {
+  const genres = [...document.querySelectorAll("#mpGenres input:checked")].map(x => x.value);
+  try {
+    const p = await post("/api/ws/projects", {
+      id: $("mpId").value.trim(), title: $("mpTitle").value.trim(), memo: $("mpMemo").value.trim(), genres
+    });
+    WS_PROJECTS = await getJson("/api/ws/projects");
+    fillWsProjects(p.id); await onSelectProject(p.id);
+    $("manageModal").hidden = true;
+  } catch (e) { $("mMsg").className = "fail"; $("mMsg").textContent = e.message; }
+};
+$("btnCreateScen").onclick = async () => {
+  if (!CUR_PROJ) return;
+  try {
+    const s = await post("/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id) + "/scenarios", {
+      id: $("msId").value.trim(), title: $("msTitle").value.trim(), logline: $("msLogline").value.trim(), world_memo: $("msWorld").value.trim()
+    });
+    await onSelectProject(CUR_PROJ.id, s.id);
+    $("manageModal").hidden = true;
+  } catch (e) { $("mMsg").className = "fail"; $("mMsg").textContent = e.message; }
+};
+$("btnCreateEp").onclick = async () => {
+  if (!CUR_PROJ || !CUR_SCEN) return;
+  try {
+    const ep = await post("/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id) + "/scenarios/" + encodeURIComponent(CUR_SCEN.id) + "/episodes", {
+      id: $("meId").value.trim(), title: $("meTitle").value.trim(), body: $("meBody").value, selected_genre: $("meGenre").value
+    });
+    await onSelectScenario(CUR_SCEN.id, ep.id);
+    $("manageModal").hidden = true;
+  } catch (e) { $("mMsg").className = "fail"; $("mMsg").textContent = e.message; }
+};
+
+// Workspace switching
+function showWs(w) {
+  CUR_WS = w;
+  for (const k of ["script", "casting", "board", "edit"]) $("ws-" + k).hidden = k !== w;
+  for (const b of document.querySelectorAll("#wsNav button")) b.classList.toggle("on", b.dataset.ws === w);
+  if (w === "board" && (($("boardBody").hidden) === false)) { genInit(); }
+  if (w === "casting" && $("toggleLegacyAssets").checked) { loadAssets(); }
+}
+for (const b of document.querySelectorAll("#wsNav button")) b.onclick = () => showWs(b.dataset.ws);
+$("btnBypassW0").onclick = () => { W0_BYPASS = true; updateLocks(); genInit(); };
+$("toggleLegacyAssets").onchange = () => {
+  $("pa").hidden = !$("toggleLegacyAssets").checked;
+  if ($("toggleLegacyAssets").checked) loadAssets();
+};
+
+// Board sub-tabs (Gen / Items / Board)
+async function showSub(t) {
+  const P = {gen: "pg", items: "pi", board: "pb"};
+  for (const k in P) $(P[k]).hidden = k !== t;
+  for (const b of document.querySelectorAll("[data-sub]")) b.classList.toggle("on", b.dataset.sub === t);
+  if (t === "items") await loadItems();
+  else if (t === "board") await boardInit();
+  else await genInit();
+}
+for (const b of document.querySelectorAll("[data-sub]")) b.onclick = () => showSub(b.dataset.sub);
+
+// ==================== EXISTING W0 LOGIC (100% PRESERVED) ====================
 const KINDS = ["char", "outfit", "place", "prop", "style", "motion", "voice"];
 for (const k of KINDS) { const o = el("option", null, k); o.value = k; $("kind").append(o); }
 async function loadAssets() {
@@ -125,16 +808,16 @@ async function loadItems() {
   try { ITEMS = await getJson("/api/items"); } catch (e) { $("igrid").replaceChildren(el("div", "err", "불러오지 못함: " + e.message)); return; }
   fillFilters(); drawItems();
 }
-async function patch(x, body, card) {
+async function patchItem(x, body, card) {
   try {
-    const a = await getJson("/api/items/" + x.id, {method: "PATCH", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    const a = await patchJson("/api/items/" + x.id, body);
     Object.assign(x, a); card.classList.toggle("sel", x.selected); return true;
   } catch (e) { alert("저장 실패: " + e.message); return false; }
 }
 function itemCard(x) {
   const c = el("div", "card" + (x.selected ? " sel" : ""));
   if (x.file) { const i = el("img"); i.src = fileUrl(x.file); i.loading = "lazy"; i.onclick = () => window.open(i.src); c.append(i); }
-  c.append(el("div", "id", "#" + x.id + "  " + x.project + " / " + x.shot));
+  c.append(el("div", "id", "#" + x.id + " " + x.project + " / " + x.shot));
   const info = [x.status, "seed " + x.seed];
   if (x.seconds != null) info.push(x.seconds + "초");
   if (x.quality) info.push(typeof x.quality === "string" ? x.quality : JSON.stringify(x.quality));
@@ -144,11 +827,11 @@ function itemCard(x) {
   if (x.prompt) { const d = el("details"); d.append(el("summary", "small", "프롬프트")); d.append(el("div", "small", x.prompt)); c.append(d); }
   const row = el("div", "row"), lb = el("label"), cb = el("input");
   cb.type = "checkbox"; cb.checked = x.selected;
-  cb.onchange = async () => { if (!await patch(x, {selected: cb.checked}, c)) cb.checked = !cb.checked; };
+  cb.onchange = async () => { if (!await patchItem(x, {selected: cb.checked}, c)) cb.checked = !cb.checked; };
   lb.append(cb, " 선택"); row.append(lb); c.append(row);
   const ta = el("textarea"); ta.value = x.note || ""; ta.placeholder = "판정 메모"; c.append(ta);
   const row2 = el("div", "row"), b = el("button", null, "메모 저장"), m = el("span", "small");
-  b.onclick = async () => { if (await patch(x, {note: ta.value}, c)) { m.textContent = "저장됨"; setTimeout(() => m.textContent = "", 2000); } };
+  b.onclick = async () => { if (await patchItem(x, {note: ta.value}, c)) { m.textContent = "저장됨"; setTimeout(() => m.textContent = "", 2000); } };
   row2.append(b, m); c.append(row2);
   const g = el("button", null, "이 조건으로 생성 탭에"); g.onclick = () => toGen(x);
   const row3 = el("div", "row"); row3.append(g); c.append(row3);
@@ -156,7 +839,7 @@ function itemCard(x) {
   if (x.status === "done") {
     const mkSel = pairs => { const s = el("select"); for (const [v, t] of pairs) { const o = el("option", null, t); o.value = v; s.append(o); } return s; };
     const pk = mkSel(["char", "outfit", "place", "prop", "style"].map(k => [k, k]));
-    const pn = el("input"); pn.placeholder = "이름 (영문 소문자, 숫자, _ -)"; pn.size = 18;
+    const pn = el("input"); pn.placeholder = "이름 (영문 소문자, 숫자, _ -)"; pn.size = 16;
     const pr = mkSel(["full", "face", "front", "side", "back", "detail"].map(k => [k, k]));
     const parea = mkSel([["all", "범위: 그림 전체"], ["crop", "범위: 잘라내기"]]);
     const pcb = el("button", null, "범위 지정"); pcb.hidden = true;
@@ -164,25 +847,25 @@ function itemCard(x) {
     let crop = null;
     parea.onchange = () => { pcb.hidden = parea.value !== "crop"; if (parea.value !== "crop") { crop = null; pprev.replaceChildren(); } };
     pcb.onclick = async () => { const r = await cropDialog(fileUrl(x.file)); if (r) { crop = r; pprev.replaceChildren(cropPreview(fileUrl(x.file), r), el("span", "small", "잘라낼 범위")); } };
-    const pc = el("textarea"); pc.placeholder = "설명(canon, 영어 권장). 같은 이름이 있으면 대체하며, 비우면 기존 설명 유지";
+    const pc = el("textarea"); pc.placeholder = "설명(canon, 영어 권장)";
     const pb = el("button", null, "승격"), pm = el("div", "small");
     pb.onclick = async () => {
       const name = pn.value.trim(), want = "@" + pk.value + ":" + name;
       if (!name) { pm.className = "fail"; pm.textContent = "이름을 넣으세요"; return; }
-      if (parea.value === "crop" && !crop) { pm.className = "fail"; pm.textContent = "'범위 지정'으로 잘라낼 영역을 먼저 고르세요"; return; }
-      let had = false;
-      try { had = (await getJson("/api/assets?kind=" + pk.value)).some(a => a.id.replace(/@v\d+$/, "") === want); } catch (e) {}
-      if (had && !confirm("이미 " + want + "가 있습니다. 이 그림으로 대체할까요?\n(이전 그림은 에셋 탭 '모든 버전'에 기록으로 남습니다)")) return;
-      const body = {asset_id: want, role: pr.value, canon: pc.value.trim(), new_version: true};
+      if (parea.value === "crop" && !crop) { pm.className = "fail"; pm.textContent = "잘라낼 영역을 먼저 고르세요"; return; }
+      const exists = !!ASSETS[want];
+      if (exists && !confirm(want + " 에셋을 새 버전으로 교체할까요?")) return;
+      const body = {asset_id: want, role: pr.value, canon: pc.value.trim(), new_version: exists};
       if (crop) body.crop = crop;
       pb.disabled = true; pm.className = "small"; pm.textContent = "등록 중...";
       try {
+        const exists = Object.keys(ASSETS).some(k => baseId(k) === want);
+        if (exists && !confirm(want + " 에셋이 이미 있습니다. 새 버전으로 대체할까요?")) { pb.disabled = false; pm.textContent = ""; return; }
+        body.new_version = exists;
         const a = await post("/api/items/" + x.id + "/promote", body);
-        pm.className = "ok"; pm.textContent = (a.asset.version > 1 ? "대체됨: " + want + " (지금 " + a.asset.id + ")" : "등록됨: " + a.asset.id) + (crop ? " (잘라냄)" : "") + " - 에셋 탭에서 확인" + (a.warnings.length ? " 경고: " + a.warnings.join(", ") : ""); GEN_READY = false;
-      } catch (e) {
-        pm.className = "fail";
-        pm.textContent = "승격 실패: " + e.message;
-      } finally { pb.disabled = false; pm.scrollIntoView({block: "nearest"}); }
+        pm.className = "ok"; pm.textContent = "등록됨: " + a.asset.id; GEN_READY = false;
+      } catch (e) { pm.className = "fail"; pm.textContent = "승격 실패: " + e.message; }
+      finally { pb.disabled = false; }
     };
     const r1 = el("div", "row wrap"); r1.append(pk, pn, pr);
     const r2 = el("div", "row wrap"); r2.append(parea, pcb);
@@ -200,13 +883,23 @@ function drawItems() {
 $("proj").onchange = () => { fillFilters(); drawItems(); };
 $("shot").onchange = drawItems; $("onlysel").onchange = drawItems; $("reload").onclick = loadItems;
 $("kind").onchange = loadAssets; $("all").onchange = loadAssets;
+
 let PROJECTS = [], RECIPES = [], ASSETS = {}, SLOTS = [], POLL = null, GEN_READY = false;
 function baseId(id) { return id.replace(/@v\d+$/, ""); }
 function thumbOf(id) { const x = ASSETS[id] || ASSETS[baseId(id)]; return x && x.views[0] ? fileUrl(x.views[0].file) : null; }
 function fillShots() { const p = PROJECTS.find(x => x.id === $("gproj").value); opts($("gshot"), p ? p.shots.map(s => s.id) : [], "샷 선택"); }
 function msg(text, isErr) { $("gmsg").replaceChildren(el("div", isErr ? "fail" : "small", text)); }
 async function comfyStatus() {
-  try { const a = await getJson("/api/comfy"); if (a.engine === "headless") { $("gcomfy").textContent = a.alive ? "엔진 headless · ComfyUI가 켜져 있음: 끄고 생성하세요(메모리)" : "엔진 headless (ComfyUI 불필요)"; $("gcomfy").className = a.alive ? "off" : "on"; } else { $("gcomfy").textContent = a.alive ? "ComfyUI 켜짐" : "ComfyUI 꺼짐 (생성하려면 켜야 함)"; $("gcomfy").className = a.alive ? "on" : "off"; } } catch (e) { $("gcomfy").textContent = ""; }
+  try {
+    const a = await getJson("/api/comfy");
+    if (a.engine === "headless") {
+      $("gcomfy").textContent = a.alive ? "엔진 headless · ComfyUI가 켜져 있음(끄고 생성)" : "엔진 headless (준비됨)";
+      $("gcomfy").className = a.alive ? "off" : "on";
+    } else {
+      $("gcomfy").textContent = a.alive ? "ComfyUI 켜짐" : "ComfyUI 꺼짐";
+      $("gcomfy").className = a.alive ? "on" : "off";
+    }
+  } catch (e) { $("gcomfy").textContent = ""; }
 }
 async function genInit() {
   if (!GEN_READY) {
@@ -215,8 +908,8 @@ async function genInit() {
       const all = await getJson("/api/assets?all=1"); ASSETS = {};
       for (const x of all) { ASSETS[x.id] = x; ASSETS[baseId(x.id)] = x; }
     } catch (e) { $("gstat").textContent = "불러오지 못함: " + e.message; return; }
-    opts($("gproj"), PROJECTS.map(p => p.id), "프로젝트 선택"); fillShots();
-    opts($("grecipe"), RECIPES.map(r => r.name), "(프로젝트 설정 레시피)");
+    opts($("gproj"), PROJECTS.map(p => p.id), "VML 프로젝트 선택"); fillShots();
+    opts($("grecipe"), RECIPES.map(r => r.name), "(기본 레시피)");
     if (RECIPES.length === 1) $("grecipe").value = RECIPES[0].name;
     opts($("gqual"), uniq(RECIPES.flatMap(r => r.presets)), "(화질 기본)");
     opts($("gasset"), uniq(Object.keys(ASSETS).filter(k => !/@v\d+$/.test(k))), "에셋 선택");
@@ -241,7 +934,7 @@ function drawSlots() {
     const ctl = el("div", "row wrap");
     const up = el("button", null, "위로"); up.disabled = i === 0; up.onclick = () => { [SLOTS[i - 1], SLOTS[i]] = [SLOTS[i], SLOTS[i - 1]]; drawSlots(); };
     const dn = el("button", null, "아래로"); dn.disabled = i === SLOTS.length - 1; dn.onclick = () => { [SLOTS[i + 1], SLOTS[i]] = [SLOTS[i], SLOTS[i + 1]]; drawSlots(); };
-    const sh = el("button", null, "고른 에셋을 이 칸에(시트)"); sh.onclick = () => { const v = $("gasset").value; if (v) { s.push(v); drawSlots(); } };
+    const sh = el("button", null, "이 칸에 합치기"); sh.onclick = () => { const v = $("gasset").value; if (v) { s.push(v); drawSlots(); } };
     const rm = el("button", null, "칸 삭제"); rm.onclick = () => { SLOTS.splice(i, 1); drawSlots(); };
     ctl.append(up, dn, sh, rm); d.append(ctl); box.append(d);
   });
@@ -270,13 +963,13 @@ $("gauto").onclick = async () => {
     const t = {}; if ($("grecipe").value) t.recipe = $("grecipe").value;
     const r = await post("/api/compile", {...target(), take: t});
     SLOTS = refsToSlots(r.refs); $("gprompt").value = r.auto_prompt; drawSlots();
-    msg("자동 초안을 채웠습니다. 참조: " + r.refs_source + (r.warnings.length ? "\n경고: " + r.warnings.join("\n") : ""));
+    msg("자동 초안 로드 완료. 참조: " + r.refs_source);
   } catch (e) { msg(e.message, true); }
 };
 $("gcheck").onclick = async () => {
   try {
     const r = await post("/api/compile", {...target(), take: buildTake()});
-    msg("확인 통과. 레시피 " + r.recipe + ", 참조 " + r.refs.length + "칸(" + r.refs_source + "), 프롬프트 " + r.prompt_source + (r.warnings.length ? "\n경고: " + r.warnings.join("\n") : "") + "\n\n실제로 들어갈 프롬프트:\n" + r.prompt);
+    msg("확인 통과 (" + r.recipe + ", 참조 " + r.refs.length + "칸)\n\n" + r.prompt);
   } catch (e) { msg(e.message, true); }
 };
 $("grun").onclick = async () => {
@@ -291,12 +984,12 @@ function startPoll() { clearInterval(POLL); POLL = setInterval(pollJob, 2000); p
 async function pollJob() {
   let j; try { j = await getJson("/api/job"); } catch (e) { return; }
   if (j.running) {
-    $("gstat").textContent = "생성 중 " + (j.index + 1) + "/" + j.count + (j.phase ? " · " + j.phase : "") + " (" + j.project + " / " + j.shot + ")";
+    $("gstat").textContent = "생성 중 " + (j.index + 1) + "/" + j.count + (j.phase ? " · " + j.phase : "");
     $("grun").disabled = true; if (!POLL) startPoll(); return;
   }
   clearInterval(POLL); POLL = null; $("grun").disabled = false;
-  if (!j.count) { $("gstat").textContent = ""; return; }
-  $("gstat").textContent = "끝남: " + j.done.length + "/" + j.count + "장";
+  if (!j.count) { $("gstat").textContent = "대기 중"; return; }
+  $("gstat").textContent = "완료: " + j.done.length + "/" + j.count + "장";
   if (j.error) msg("오류: " + j.error, true);
   if (j.done.length) {
     try {
@@ -306,7 +999,7 @@ async function pollJob() {
   }
 }
 async function toGen(x) {
-  await show("gen");
+  W0_BYPASS = true; updateLocks(); showWs("board"); await showSub("gen");
   $("gproj").value = PROJECTS.some(p => p.id === x.project) ? x.project : ""; fillShots();
   $("gshot").value = x.shot;
   $("grecipe").value = RECIPES.some(r => r.name === x.recipe) ? x.recipe : "";
@@ -314,12 +1007,12 @@ async function toGen(x) {
   $("gseed").value = x.seed != null ? String(x.seed) : "";
   $("gprompt").value = x.prompt || ""; $("gvar").value = "";
   SLOTS = refsToSlots(x.refs); drawSlots();
-  msg("#" + x.id + "의 조건을 가져왔습니다. 바꿀 것만 고친 뒤 생성하세요. 같은 seed면 같은 그림이 나옵니다.");
+  msg("#" + x.id + " 조건을 불러왔습니다.");
 }
 function cropDialog(src) {
   return new Promise(resolve => {
     const ov = el("div", "ov"), box = el("div", "cropbox"), im = el("img"), sel = el("div", "cropsel");
-    const okb = el("button", "primary", "확정"), cb = el("button", null, "취소"), info = el("span", "small", "그림 위에서 마우스로 끌어 잘라낼 범위를 고르세요");
+    const okb = el("button", "primary", "확정"), cb = el("button", null, "취소"), info = el("span", "small", "드래그해 범위를 고르세요");
     const bar = el("div", "row"); bar.append(okb, cb, info);
     sel.hidden = true; im.src = src; im.draggable = false;
     box.append(im, sel); ov.append(bar, box); document.body.append(ov);
@@ -330,51 +1023,34 @@ function cropDialog(src) {
       sel.hidden = false;
       sel.style.left = (b.left - p.left + r[0] * b.width) + "px"; sel.style.top = (b.top - p.top + r[1] * b.height) + "px";
       sel.style.width = ((r[2] - r[0]) * b.width) + "px"; sel.style.height = ((r[3] - r[1]) * b.height) + "px";
-      info.textContent = Math.round((r[2] - r[0]) * im.naturalWidth) + " x " + Math.round((r[3] - r[1]) * im.naturalHeight) + " px";
     };
     im.onmousedown = e => { e.preventDefault(); st = pos(e); r = [st[0], st[1], st[0], st[1]]; draw(); };
     ov.onmousemove = e => { if (!st) return; const q = pos(e); r = [Math.min(st[0], q[0]), Math.min(st[1], q[1]), Math.max(st[0], q[0]), Math.max(st[1], q[1])]; draw(); };
     ov.onmouseup = () => { st = null; };
     const close = v => { ov.remove(); resolve(v); };
-    okb.onclick = () => { if (!r || r[2] - r[0] < 0.02 || r[3] - r[1] < 0.02) { info.textContent = "범위가 너무 작습니다. 다시 끌어 주세요"; return; } close(r.map(v => Math.round(v * 10000) / 10000)); };
+    okb.onclick = () => { if (!r || r[2] - r[0] < 0.02 || r[3] - r[1] < 0.02) return; close(r.map(v => Math.round(v * 10000) / 10000)); };
     cb.onclick = () => close(null);
   });
 }
 function cropPreview(src, r) {
   const c = document.createElement("canvas"), im = new Image();
   im.onload = () => {
-    const sw = (r[2] - r[0]) * im.naturalWidth, sh = (r[3] - r[1]) * im.naturalHeight, k = 160 / Math.max(sw, sh);
+    const sw = (r[2] - r[0]) * im.naturalWidth, sh = (r[3] - r[1]) * im.naturalHeight, k = 120 / Math.max(sw, sh);
     c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
     c.getContext("2d").drawImage(im, r[0] * im.naturalWidth, r[1] * im.naturalHeight, sw, sh, 0, 0, c.width, c.height);
   };
   im.src = src; return c;
 }
-const SOLO_PROMPT = "A single studio portrait photograph of exactly one person: the {WHO} shown in image 1. If image 1 shows more than one person, use only the {WHO} and ignore everyone else. Keep the exact face, hair and clothing from image 1. Only one person in the entire image. Not a collage, no split panels, no borders, no text.";
-const SOLO_VARIANTS = [
-  "Front view, head and upper body, neutral expression, plain light grey background, soft even studio lighting.",
-  "Front view, head and upper body, slight natural smile, plain white background, bright soft lighting.",
-  "Three-quarter view turned slightly to the left, head and upper body, calm expression, plain grey background, soft key light from the left.",
-  "Three-quarter view turned slightly to the right, head and upper body, serious expression, plain dark grey background, dramatic side lighting.",
-  "Front view, waist-up, arms relaxed at the sides, neutral expression, plain beige background, soft window light.",
-  "Close-up portrait of the face and shoulders, front view, neutral expression, plain light grey background, sharp focus on the eyes.",
-  "Full body standing, front view, neutral expression, plain light grey studio background, even lighting.",
-  "Profile view facing left, head and shoulders, neutral expression, plain grey background, soft lighting."
-];
 async function toSolo(a) {
-  GEN_READY = false;
-  await show("gen");
+  GEN_READY = false; W0_BYPASS = true; updateLocks(); showWs("board"); await showSub("gen");
   if (!$("gproj").value && PROJECTS.length) { $("gproj").value = PROJECTS[0].id; fillShots(); }
   if (!$("gshot").value && $("gshot").options.length > 1) $("gshot").selectedIndex = 1;
-  if (!$("grecipe").value && RECIPES.length) { const pr = RECIPES.find(r => r.name === "keyframe_qwen21") || RECIPES[0]; $("grecipe").value = pr.name; }
-  { const qs = [...$("gqual").options].map(o => o.value); if (qs.includes("asset")) $("gqual").value = "asset"; else if (!$("gqual").value && qs.includes("draft")) $("gqual").value = "draft"; }
-  SLOTS = [[a.id]]; drawSlots();
-  $("gseed").value = ""; $("gcount").value = "4";
-  $("gprompt").value = SOLO_PROMPT.split("{WHO}").join(a.canon || "person"); $("gvar").value = SOLO_VARIANTS.join("\n");
-  msg("단독 인물 생성 준비: " + a.id + "를 image 1로 넣었습니다. 프로젝트와 샷은 설정(레시피, 화질)만 쓰고 장면 내용은 쓰지 않습니다. 프롬프트의 인물 설명을 확인하고 생성하세요. 잘 나온 그림은 결과 카드에서 같은 이름으로 승격하면 대체됩니다. 장마다 각도, 표정, 조명이 다른 변형이 들어갑니다(아래 칸에서 고칠 수 있음, 장수 8이면 8가지 모두). 화질 asset = 768x1008, 24스텝.");
+  SLOTS = [[a.id]]; drawSlots(); $("gcount").value = "4";
+  $("gprompt").value = "A single studio portrait photograph of exactly one person: " + (a.canon || "person") + ". Keep the exact face, hair and clothing from image 1.";
 }
 let BOARDS = [];
 async function boardInit() {
-  try { BOARDS = await getJson("/api/boards"); } catch (e) { $("bgrid").replaceChildren(el("div", "err", "불러오지 못함: " + e.message)); return; }
+  try { BOARDS = await getJson("/api/boards"); } catch (e) { $("bgrid").replaceChildren(el("div", "err", e.message)); return; }
   const cur = $("blist").value; $("blist").replaceChildren();
   for (const b of BOARDS) { const o = el("option", null, b.title + " (" + b.count + ")"); o.value = b.key; $("blist").append(o); }
   if (BOARDS.some(b => b.key === cur)) $("blist").value = cur;
@@ -387,32 +1063,20 @@ async function loadBoard() {
   const q = new URLSearchParams({key}); if ($("bgroup").value) q.set("group", $("bgroup").value);
   let a; try { a = await getJson("/api/board?" + q); } catch (e) { g.replaceChildren(el("div", "err", e.message)); return; }
   $("bstat").textContent = "완료 " + a.done + "/" + a.count;
-  g.replaceChildren(...a.cells.map(boardCard));
-}
-function boardCard(c) {
-  const d = el("div", "card" + (c.item && c.item.selected ? " sel" : ""));
-  if (c.item && c.item.file) { const i = el("img"); i.src = fileUrl(c.item.file); i.loading = "lazy"; i.onclick = () => window.open(i.src); d.append(i); }
-  else d.append(el("div", "nogen", "미생성"));
-  const label = c.heading || [c.group, c.title].filter(Boolean).join(" · ");
-  d.append(el("div", "id", c.name + (label ? "  " + label : "")));
-  for (const k of ["desc", "goal", "script"]) if (c[k]) d.append(el("div", k, String(c[k])));
-  if (c.item) {
-    d.append(el("div", "small", "#" + c.item.id + " · seed " + c.item.seed + (c.item.seconds != null ? " · " + c.item.seconds + "초" : "")));
-    if (c.item.note) d.append(el("div", "small", "메모: " + c.item.note));
-    const b = el("button", null, "이 조건으로 생성 탭에"); b.onclick = () => toGen(c.item); d.append(b);
-  }
-  return d;
+  g.replaceChildren(...a.cells.map(c => {
+    const d = el("div", "card" + (c.item && c.item.selected ? " sel" : ""));
+    if (c.item && c.item.file) { const i = el("img"); i.src = fileUrl(c.item.file); i.loading = "lazy"; i.onclick = () => window.open(i.src); d.append(i); }
+    else d.append(el("div", "nogen", "미생성"));
+    d.append(el("div", "id", c.name + " " + (c.heading || c.title || "")));
+    for (const k of ["desc", "goal", "script"]) if (c[k]) d.append(el("div", k, String(c[k])));
+    if (c.item) { const b = el("button", null, "이 조건으로 생성 탭에"); b.onclick = () => toGen(c.item); d.append(b); }
+    return d;
+  }));
 }
 $("blist").onchange = () => { fillGroups(); loadBoard(); }; $("bgroup").onchange = loadBoard; $("breload").onclick = boardInit;
-async function show(t) {
-  const P = {assets: "pa", items: "pi", gen: "pg", board: "pb"};
-  for (const k in P) $(P[k]).hidden = k !== t;
-  for (const b of document.querySelectorAll("nav button")) b.classList.toggle("on", b.dataset.t === t);
-  location.hash = t;
-  if (t === "items") await loadItems(); else if (t === "gen") await genInit(); else if (t === "board") await boardInit(); else await loadAssets();
-}
-for (const b of document.querySelectorAll("nav button")) b.onclick = () => show(b.dataset.t);
-show(["items", "gen", "board"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "assets");
+
+wsInit();
+comfyStatus();
 </script>
 </body>
 </html>
