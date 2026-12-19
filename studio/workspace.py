@@ -580,6 +580,103 @@ class Workspace:
                 reg.close()
         return [self._asset_rec(r, global_map) for r in rows]
 
+    def get_asset(self, pid, kind, name):
+        self.get_project(pid)
+        row = self.db.execute(
+            "SELECT * FROM ws_asset WHERE project_id=? AND kind=? AND name=?",
+            (pid, kind, name),
+        ).fetchone()
+        if not row:
+            raise WorkspaceError("asset not found: %s/%s:%s" % (pid, kind, name))
+        global_map = {}
+        if row["linked_global_id"]:
+            reg = Registry(self.data_dir)
+            try:
+                for a in reg.list_assets(all_versions=False):
+                    global_map["@%s:%s" % (a["kind"], a["name"])] = a
+            finally:
+                reg.close()
+        return self._asset_rec(row, global_map)
+
+    def update_asset(self, pid, kind, name, display_name=None, canon=None, status=None, anchor_prompt=None):
+        rec = self.get_asset(pid, kind, name)
+        meta = dict(rec.get("meta") or {})
+        if anchor_prompt is not None:
+            meta["anchor_prompt"] = str(anchor_prompt).strip()
+        new_disp = rec["display_name"] if display_name is None else str(display_name).strip()
+        new_canon = rec["canon"] if canon is None else str(canon).strip()
+        new_status = rec["status"] if status is None else str(status).strip()
+        if new_status not in ("draft", "approved", "locked"):
+            raise WorkspaceError("bad status %r" % new_status)
+        now = _now()
+        with self.db:
+            self.db.execute(
+                "UPDATE ws_asset SET display_name=?, canon=?, status=?, meta=?, updated=? "
+                "WHERE project_id=? AND kind=? AND name=?",
+                (new_disp, new_canon, new_status, json.dumps(meta, ensure_ascii=False), now, pid, kind, name),
+            )
+        return self.get_asset(pid, kind, name)
+
+    def record_anchor(self, pid, kind, name, file_rel, target="real", prompt="", seed=0, mode="t2i", lock=False):
+        rec = self.get_asset(pid, kind, name)
+        meta = dict(rec.get("meta") or {})
+        anchors = dict(meta.get("anchors") or {})
+        hist_map = dict(meta.get("anchor_history") or {})
+        hist = list(hist_map.get(target) or [])
+        now = _now()
+        entry = {
+            "file": file_rel,
+            "status": "locked" if lock else "draft",
+            "prompt": prompt,
+            "seed": int(seed or 0),
+            "mode": mode,
+            "created": now,
+        }
+        anchors[target] = entry
+        hist = [h for h in hist if h.get("file") != file_rel]
+        hist.insert(0, entry)
+        hist_map[target] = hist[:20]
+        meta["anchors"] = anchors
+        meta["anchor_history"] = hist_map
+        if target == "real" and prompt and mode == "t2i":
+            meta["anchor_prompt"] = prompt
+        new_status = "locked" if (target == "real" and lock) else rec["status"]
+        with self.db:
+            self.db.execute(
+                "UPDATE ws_asset SET status=?, meta=?, updated=? WHERE project_id=? AND kind=? AND name=?",
+                (new_status, json.dumps(meta, ensure_ascii=False), now, pid, kind, name),
+            )
+        return self.get_asset(pid, kind, name)
+
+    def select_anchor(self, pid, kind, name, file_rel=None, target="real", lock=None):
+        rec = self.get_asset(pid, kind, name)
+        meta = dict(rec.get("meta") or {})
+        anchors = dict(meta.get("anchors") or {})
+        hist_map = dict(meta.get("anchor_history") or {})
+        cur = dict(anchors.get(target) or {})
+        if file_rel:
+            found = next((h for h in (hist_map.get(target) or []) if h.get("file") == file_rel), None)
+            if found:
+                cur = dict(found)
+            else:
+                cur["file"] = file_rel
+        if not cur.get("file"):
+            raise WorkspaceError("no anchor image to select for %s/%s:%s (%s)" % (pid, kind, name, target))
+        if lock is not None:
+            cur["status"] = "locked" if bool(lock) else "draft"
+        anchors[target] = cur
+        meta["anchors"] = anchors
+        new_status = rec["status"]
+        if target == "real" and lock is not None:
+            new_status = "locked" if bool(lock) else "draft"
+        now = _now()
+        with self.db:
+            self.db.execute(
+                "UPDATE ws_asset SET status=?, meta=?, updated=? WHERE project_id=? AND kind=? AND name=?",
+                (new_status, json.dumps(meta, ensure_ascii=False), now, pid, kind, name),
+            )
+        return self.get_asset(pid, kind, name)
+
     def upsert_asset(
         self,
         pid,

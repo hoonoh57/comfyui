@@ -102,6 +102,12 @@ table.matrix th{background:#161922;color:#cfd6e6}
 /* Bottom status bar */
 .statusbar{background:#0e1014;border-top:1px solid var(--border);padding:6px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted);flex-wrap:wrap}
 #gcomfy.on{color:var(--ok)} #gcomfy.off{color:var(--err)}
+.athumb{width:76px;height:76px;object-fit:cover;border-radius:6px;border:1px solid var(--border);cursor:pointer;background:#111}
+.athumb.locked{border:2px solid #3fb950}
+.cand-strip{display:flex;gap:8px;overflow-x:auto;padding:4px 0}
+.cand-strip img{width:68px;height:68px;object-fit:cover;border-radius:6px;border:2px solid transparent;cursor:pointer}
+.cand-strip img.active{border-color:var(--accent)}
+.btn-xs{padding:3px 7px;font-size:11px;border-radius:4px}
 </style>
 </head>
 <body>
@@ -209,7 +215,7 @@ table.matrix th{background:#161922;color:#cfd6e6}
           <span class="badge warn">앵커 4원칙: 실사 앵커 먼저(staged_ideogram) &rarr; 장르 앵커 파생(staged_qwen21) &rarr; 자동 선택(없으면 실사 폴백)</span>
         </div>
         <div class="row">
-          <label class="muted"><input type="checkbox" id="toggleLegacyAssets"> 레거시 전역 에셋(W0) 함께 보기</label>
+          <button id="btnAutoGenAnchors" class="primary">미생성 실사 앵커 일괄 자동 생성</button><span id="castJobBadge" class="muted"></span> <label class="muted"><input type="checkbox" id="toggleLegacyAssets"> 레거시 전역 에셋(W0) 함께 보기</label>
         </div>
       </div>
       <div style="padding:14px">
@@ -577,13 +583,171 @@ function renderScriptPane() {
   }
 }
 
+let AM_ASSET = null;
+let ACTIVE_WS_JOB = null;
+
+async function patchJsonSafe(url, body) {
+  const r = await fetch(url, {method: "PATCH", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  return await r.json();
+}
+
+async function pollWsJob(jid, onDone) {
+  ACTIVE_WS_JOB = jid;
+  const badge = $("castJobBadge");
+  const amMsg = $("amMsg");
+  while (ACTIVE_WS_JOB === jid) {
+    await new Promise(r => setTimeout(r, 1500));
+    try {
+      const st = await getJson("/api/ws/jobs/" + encodeURIComponent(jid));
+      const lastLog = (st.logs && st.logs.length) ? st.logs[st.logs.length - 1] : st.status;
+      const txt = st.label + " [" + st.done + "/" + (st.total || "?") + "] " + lastLog;
+      if (badge) badge.textContent = txt;
+      if (amMsg && !$("anchorModal").hidden) amMsg.textContent = txt;
+      if (st.status === "done" || st.status === "error") {
+        ACTIVE_WS_JOB = null;
+        await loadWorkspaceAssets();
+        if (onDone) onDone(st);
+        break;
+      }
+    } catch (e) {
+      ACTIVE_WS_JOB = null;
+      if (badge) badge.textContent = "작업 조회 오류: " + e.message;
+      break;
+    }
+  }
+}
+
+async function loadWorkspaceAssets() {
+  if (!CUR_PROJ) return;
+  WS_ASSETS = await getJson("/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id) + "/assets");
+  renderScriptPane();
+  renderCastingPane();
+  if (AM_ASSET && !$("anchorModal").hidden) {
+    const fresh = WS_ASSETS.find(x => x.kind === AM_ASSET.kind && x.name === AM_ASSET.name);
+    if (fresh) openAnchorModal(fresh);
+  }
+}
+
+function openAnchorModal(a) {
+  AM_ASSET = a;
+  $("anchorModal").hidden = false;
+  $("amTitle").textContent = "앵커 편집 · 재생성 — " + a.display_name;
+  $("amScoped").textContent = a.scoped_id + " (출처: " + (a.source_episode || "수동") + ")";
+  $("amDisplay").value = a.display_name || "";
+  $("amCanon").value = a.canon || "";
+  $("amPrompt").value = (a.meta && a.meta.anchor_prompt) ? a.meta.anchor_prompt : (a.canon || "");
+  $("amEditInst").value = "";
+
+  const realA = (a.anchors && a.anchors.real) || null;
+  const img = $("amPreview"), emp = $("amEmpty");
+  if (realA && realA.file) {
+    img.src = fileUrl(realA.file) + "?t=" + Date.now();
+    img.style.display = "block"; emp.style.display = "none";
+    const locked = realA.status === "locked";
+    $("amStatusBadge").className = locked ? "badge ok" : "badge accent";
+    $("amStatusBadge").textContent = locked ? "확정됨 (Locked)" : "자동 초안 (Draft)";
+    $("amLockBtn").textContent = locked ? "잠금 해제" : "실사 앵커 확정(Lock)";
+    $("amLockBtn").disabled = false;
+  } else {
+    img.style.display = "none"; emp.style.display = "block";
+    $("amStatusBadge").className = "badge";
+    $("amStatusBadge").textContent = "미생성";
+    $("amLockBtn").textContent = "실사 앵커 확정(Lock)";
+    $("amLockBtn").disabled = true;
+  }
+
+  const hist = (a.meta && a.meta.anchor_history && a.meta.anchor_history.real) || [];
+  const strip = $("amHistory"); strip.replaceChildren();
+  for (const h of hist) {
+    const im = document.createElement("img");
+    im.src = fileUrl(h.file);
+    if (realA && realA.file === h.file) im.className = "active";
+    im.title = (h.mode || "") + " seed=" + (h.seed || 0);
+    im.onclick = async () => {
+      await postJson("/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id) + "/assets/" + encodeURIComponent(a.kind) + "/" + encodeURIComponent(a.name) + "/anchor/select", {target: "real", file: h.file});
+      await loadWorkspaceAssets();
+    };
+    strip.append(im);
+  }
+}
+
+$("amClose").onclick = () => { $("anchorModal").hidden = true; AM_ASSET = null; };
+
+$("amSaveBtn").onclick = async () => {
+  if (!CUR_PROJ || !AM_ASSET) return;
+  await patchJsonSafe("/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id) + "/assets/" + encodeURIComponent(AM_ASSET.kind) + "/" + encodeURIComponent(AM_ASSET.name), {
+    display_name: $("amDisplay").value.trim(),
+    canon: $("amCanon").value.trim(),
+    anchor_prompt: $("amPrompt").value.trim(),
+  });
+  $("amMsg").textContent = "설정과 프롬프트를 저장했습니다.";
+  await loadWorkspaceAssets();
+};
+
+async function triggerAnchorGen(mode, count) {
+  if (!CUR_PROJ || !AM_ASSET) return;
+  $("amMsg").textContent = "생성 요청 중...";
+  const body = {
+    mode, count,
+    canon: $("amCanon").value.trim(),
+    anchor_prompt: $("amPrompt").value.trim(),
+    prompt: $("amPrompt").value.trim(),
+    edit_instruction: $("amEditInst").value.trim(),
+  };
+  const job = await postJson("/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id) + "/assets/" + encodeURIComponent(AM_ASSET.kind) + "/" + encodeURIComponent(AM_ASSET.name) + "/anchor/generate", body);
+  if (job.error) { $("amMsg").textContent = "오류: " + job.error; return; }
+  pollWsJob(job.id, (st) => {
+    $("amMsg").textContent = st.status === "done" ? "생성이 완료되었습니다. 마음에 들면 [실사 앵커 확정(Lock)]을 누르세요." : ("오류: " + st.error);
+  });
+}
+
+$("amGen1Btn").onclick = () => triggerAnchorGen("t2i", 1);
+$("amGen2Btn").onclick = () => triggerAnchorGen("t2i", 2);
+$("amI2IBtn").onclick = () => {
+  if (!$("amEditInst").value.trim()) { $("amMsg").textContent = "부분 수정 지시어를 입력하세요."; return; }
+  triggerAnchorGen("i2i", 1);
+};
+
+$("amLockBtn").onclick = async () => {
+  if (!CUR_PROJ || !AM_ASSET) return;
+  const realA = (AM_ASSET.anchors && AM_ASSET.anchors.real) || null;
+  if (!realA || !realA.file) return;
+  const nextLock = realA.status !== "locked";
+  await postJson("/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id) + "/assets/" + encodeURIComponent(AM_ASSET.kind) + "/" + encodeURIComponent(AM_ASSET.name) + "/anchor/select", {target: "real", file: realA.file, lock: nextLock});
+  $("amMsg").textContent = nextLock ? "실사 앵커를 확정(Lock)했습니다." : "확정 잠금을 해제했습니다.";
+  await loadWorkspaceAssets();
+};
+
+$("amUpload").onchange = async (ev) => {
+  const f = ev.target.files[0]; if (!f || !CUR_PROJ || !AM_ASSET) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    await postJson("/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id) + "/assets/" + encodeURIComponent(AM_ASSET.kind) + "/" + encodeURIComponent(AM_ASSET.name) + "/anchor/upload", {target: "real", data_url: reader.result});
+    $("amMsg").textContent = "이미지를 업로드해 실사 앵커로 교체했습니다.";
+    await loadWorkspaceAssets();
+  };
+  reader.readAsDataURL(f);
+  ev.target.value = "";
+};
+
+$("btnAutoGenAnchors").onclick = async () => {
+  if (!CUR_PROJ) return;
+  $("castJobBadge").textContent = "미생성 실사 앵커 일괄 생성 요청 중...";
+  const job = await postJson("/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id) + "/anchors/auto_generate", {});
+  if (job.id === "noop") { $("castJobBadge").textContent = job.logs[0]; return; }
+  pollWsJob(job.id, (st) => {
+    $("castJobBadge").textContent = st.status === "done" ? "일괄 자동 생성 완료!" : ("오류: " + st.error);
+  });
+};
+
 function renderCastingPane() {
   const tbl = $("anchorMatrix"); tbl.replaceChildren();
   if (!CUR_PROJ) return;
-  $("castCount").textContent = WS_ASSETS.length + "개 에셋 (프로젝트 범위)";
+  const readyCnt = WS_ASSETS.filter(a => a.anchors && a.anchors.real && a.anchors.real.file).length;
+  $("castCount").textContent = WS_ASSETS.length + "개 에셋 · 실사 앵커 " + readyCnt + "/" + WS_ASSETS.length;
   const thead = document.createElement("thead"), hr = document.createElement("tr");
-  hr.append(el("th", null, "에셋 (프로젝트 격리)"), el("th", null, "실사 앵커 (기준 / E1a)"));
-  for (const gid of CUR_PROJ.genres) hr.append(el("th", null, genreLabel(gid) + " 앵커 (E1a-2)"));
+  hr.append(el("th", null, "에셋 (프로젝트 격리)"), el("th", null, "실사 앵커 (자동 초안 -> 수정 · 확정)"));
+  for (const gid of CUR_PROJ.genres) hr.append(el("th", null, genreLabel(gid) + " 앵커 (파생)"));
   hr.append(el("th", null, "캐릭터 시트 (E1b)"));
   thead.append(hr); tbl.append(thead);
 
@@ -595,21 +759,69 @@ function renderCastingPane() {
     for (const a of WS_ASSETS) {
       const tr = document.createElement("tr");
       const td0 = document.createElement("td");
-      const row0 = el("div", "row");
-      if (a.views && a.views[0]) { const im = el("img", "thumb-sm"); im.src = fileUrl(a.views[0].file); row0.append(im); }
       const info = el("div");
       info.append(el("strong", null, a.display_name), el("div", "muted", a.scoped_id), el("div", "muted", a.canon || ""));
-      row0.append(info); td0.append(row0); tr.append(td0);
+      td0.append(info); tr.append(td0);
 
       const tdReal = document.createElement("td");
-      tdReal.append(el("span", a.views && a.views.length ? "badge ok" : "badge", a.views && a.views.length ? "확정(레거시 연결)" : "없음 (E1a 예정)"));
-      tr.append(tdReal);
+      const realA = (a.anchors && a.anchors.real) || null;
+      const rbox = el("div", "row");
+      if (realA && realA.file) {
+        const im = el("img", "athumb" + (realA.status === "locked" ? " locked" : ""));
+        im.src = fileUrl(realA.file);
+        im.onclick = () => openAnchorModal(a);
+        rbox.append(im);
+      } else if (a.views && a.views[0]) {
+        const im = el("img", "athumb"); im.src = fileUrl(a.views[0].file);
+        im.onclick = () => openAnchorModal(a);
+        rbox.append(im);
+      }
+      const rmeta = el("div");
+      rmeta.style.display = "flex"; rmeta.style.flexDirection = "column"; rmeta.style.gap = "4px";
+      if (realA && realA.file) {
+        const locked = realA.status === "locked";
+        rmeta.append(el("span", locked ? "badge ok" : "badge accent", locked ? "확정(Lock)" : "자동 초안"));
+      } else {
+        rmeta.append(el("span", "badge", (a.views && a.views.length) ? "레거시 연결" : "미생성"));
+      }
+      const rbtns = el("div", "row");
+      const bEdit = el("button", "btn-xs", realA && realA.file ? "수정 · 재생성" : "생성 · 편집");
+      bEdit.onclick = () => openAnchorModal(a);
+      rbtns.append(bEdit);
+      if (realA && realA.file && realA.status !== "locked") {
+        const bLock = el("button", "primary btn-xs", "확정");
+        bLock.onclick = async () => {
+          await postJson("/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id) + "/assets/" + encodeURIComponent(a.kind) + "/" + encodeURIComponent(a.name) + "/anchor/select", {target: "real", file: realA.file, lock: true});
+          await loadWorkspaceAssets();
+        };
+        rbtns.append(bLock);
+      }
+      rmeta.append(rbtns);
+      rbox.append(rmeta);
+      tdReal.append(rbox); tr.append(tdReal);
 
       for (const gid of CUR_PROJ.genres) {
         const tdG = document.createElement("td");
-        const hasG = a.anchors && a.anchors[gid];
-        tdG.append(el("span", hasG ? "badge ok" : "badge warn", hasG ? "확정" : "장르 앵커 없음"));
-        tr.append(tdG);
+        const ga = a.anchors && a.anchors[gid];
+        const gbox = el("div", "row");
+        if (ga && ga.file) {
+          const im = el("img", "athumb"); im.src = fileUrl(ga.file);
+          gbox.append(im);
+        }
+        const gcol = el("div");
+        gcol.style.display = "flex"; gcol.style.flexDirection = "column"; gcol.style.gap = "4px";
+        gcol.append(el("span", ga && ga.file ? "badge ok" : "badge warn", ga && ga.file ? "파생 완료" : "장르 앵커 없음"));
+        if (realA && realA.file) {
+          const bDer = el("button", "btn-xs", ga && ga.file ? "다시 파생" : "파생 생성");
+          bDer.onclick = async () => {
+            $("castJobBadge").textContent = a.display_name + " -> " + genreLabel(gid) + " 파생 요청 중...";
+            const job = await postJson("/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id) + "/assets/" + encodeURIComponent(a.kind) + "/" + encodeURIComponent(a.name) + "/anchor/genre", {genre: gid});
+            if (!job.error) pollWsJob(job.id);
+          };
+          gcol.append(bDer);
+        }
+        gbox.append(gcol);
+        tdG.append(gbox); tr.append(tdG);
       }
       const tdSheet = document.createElement("td");
       tdSheet.append(el("span", "badge", "대기 (E1b)"));
@@ -1162,5 +1374,57 @@ $("blist").onchange = () => { fillGroups(); loadBoard(); }; $("bgroup").onchange
 wsInit();
 comfyStatus();
 </script>
+
+<div class="ov" id="anchorModal" hidden>
+  <div class="dlg" style="width:min(860px,95vw);max-height:92vh;overflow:auto">
+    <div class="row between" style="margin-bottom:10px">
+      <strong id="amTitle">앵커 편집 · 재생성</strong>
+      <button id="amClose">닫기</button>
+    </div>
+    <div style="display:grid;grid-template-columns:280px 1fr;gap:14px;align-items:start">
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <div style="background:#0f1218;border:1px solid var(--border);border-radius:8px;min-height:280px;display:flex;align-items:center;justify-content:center;overflow:hidden">
+          <img id="amPreview" style="max-width:100%;max-height:360px;object-fit:contain;display:none">
+          <span id="amEmpty" class="muted">생성된 실사 앵커가 없습니다</span>
+        </div>
+        <div class="row between">
+          <span id="amStatusBadge" class="badge">미생성</span>
+          <button id="amLockBtn" class="primary btn-xs">실사 앵커 확정(Lock)</button>
+        </div>
+        <div>
+          <div class="muted" style="font-size:11px;margin-bottom:4px">후보 히스토리 (클릭하여 전환)</div>
+          <div id="amHistory" class="cand-strip"></div>
+        </div>
+        <label style="cursor:pointer;text-align:center;padding:6px;border:1px dashed var(--border);border-radius:6px;background:#1a1e28;font-size:12px">
+          <input type="file" id="amUpload" accept="image/*" hidden>
+          내 이미지 파일로 교체 (업로드)
+        </label>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <div class="muted" id="amScoped"></div>
+        <label class="muted" style="font-size:11px">표시 이름</label>
+        <input id="amDisplay">
+        <label class="muted" style="font-size:11px">핵심 설정 (Canon)</label>
+        <textarea id="amCanon" style="height:64px"></textarea>
+        <label class="muted" style="font-size:11px">실사 앵커 생성 프롬프트 (영문 중립 초상화/배경 권장)</label>
+        <textarea id="amPrompt" style="height:92px"></textarea>
+        <div class="row wrap">
+          <button id="amSaveBtn">설정 · 프롬프트 저장</button>
+          <button id="amGen1Btn" class="primary">실사 앵커 다시 생성 (1장)</button>
+          <button id="amGen2Btn">+2장 후보 더 뽑기</button>
+        </div>
+        <div style="border-top:1px solid var(--border);padding-top:8px;margin-top:4px">
+          <div class="muted" style="font-size:11px;margin-bottom:4px">현재 이미지 부분 수정 (I2I: 얼굴/구도 유지 + 지시어만 변경)</div>
+          <div class="row">
+            <input id="amEditInst" style="flex:1" placeholder="예: 얇은 금속 테 안경 추가, 검은 코트 대신 어두운 작업복으로 변경">
+            <button id="amI2IBtn">부분 수정 적용</button>
+          </div>
+        </div>
+        <div id="amMsg" class="small muted"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
 </body>
 </html>

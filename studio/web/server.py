@@ -1,3 +1,6 @@
+import base64
+import threading
+import uuid
 """StrataStudio web screen (roadmap W0 + W1). The screen calls only this app API; engines stay behind it.
 Run: python studio/web/server.py [--data DIR] [--port 8199] [--comfy URL], then open http://127.0.0.1:8199
 Generation: --engine headless (default, E1: a studio/engine staged engine runs only while generating; close ComfyUI)
@@ -689,6 +692,228 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
         finally:
             ws.close()
 
+    ws_jobs = {}
+
+    def _start_ws_job(label, fn):
+        jid = uuid.uuid4().hex[:10]
+        ws_jobs[jid] = {"id": jid, "label": label, "status": "running", "logs": [label + " 시작"], "done": 0, "total": 0, "error": ""}
+        def _runner():
+            try:
+                res = fn(ws_jobs[jid])
+                ws_jobs[jid]["status"] = "done"
+                ws_jobs[jid]["result"] = res
+            except Exception as ex:
+                ws_jobs[jid]["status"] = "error"
+                ws_jobs[jid]["error"] = str(ex)
+                ws_jobs[jid]["logs"].append("오류: " + str(ex))
+        threading.Thread(target=_runner, daemon=True).start()
+        return ws_jobs[jid]
+
+    async def ws_job_get(request):
+        jid = request.match_info["jid"]
+        job = ws_jobs.get(jid)
+        if not job:
+            return web.json_response({"error": "job not found"}, status=404)
+        return web.json_response(job)
+
+    async def ws_asset_patch(request):
+        pid, kind, name = request.match_info["pid"], request.match_info["kind"], request.match_info["name"]
+        body = await request.json()
+        ws = Workspace(data)
+        try:
+            rec = ws.update_asset(
+                pid, kind, name,
+                display_name=body.get("display_name"),
+                canon=body.get("canon"),
+                status=body.get("status"),
+                anchor_prompt=body.get("anchor_prompt"),
+            )
+            return web.json_response(rec)
+        except WorkspaceError as e:
+            return web.json_response({"error": str(e)}, status=400)
+        finally:
+            ws.close()
+
+    async def ws_anchor_upload(request):
+        pid, kind, name = request.match_info["pid"], request.match_info["kind"], request.match_info["name"]
+        body = await request.json()
+        target = str(body.get("target") or "real").strip()
+        data_url = str(body.get("data_url") or "")
+        if "," in data_url:
+            header, b64 = data_url.split(",", 1)
+        else:
+            header, b64 = "image/png", data_url
+        ext = ".jpg" if "jpeg" in header or "jpg" in header else (".webp" if "webp" in header else ".png")
+        try:
+            raw = base64.b64decode(b64)
+        except Exception as e:
+            return web.json_response({"error": "invalid base64: " + str(e)}, status=400)
+        dest_dir = data / "projects" / pid / "anchors" / f"{kind}_{name}"
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        fname = f"{target}_upload_{uuid.uuid4().hex[:8]}{ext}"
+        dest_path = dest_dir / fname
+        dest_path.write_bytes(raw)
+        rel = dest_path.relative_to(data).as_posix()
+        ws = Workspace(data)
+        try:
+            rec = ws.record_anchor(pid, kind, name, rel, target=target, prompt="user_upload", seed=0, mode="upload", lock=bool(body.get("lock")))
+            return web.json_response(rec)
+        except WorkspaceError as e:
+            return web.json_response({"error": str(e)}, status=400)
+        finally:
+            ws.close()
+
+    async def ws_anchor_select(request):
+        pid, kind, name = request.match_info["pid"], request.match_info["kind"], request.match_info["name"]
+        body = await request.json()
+        ws = Workspace(data)
+        try:
+            rec = ws.select_anchor(
+                pid, kind, name,
+                file_rel=body.get("file"),
+                target=str(body.get("target") or "real"),
+                lock=body.get("lock"),
+            )
+            return web.json_response(rec)
+        except WorkspaceError as e:
+            return web.json_response({"error": str(e)}, status=400)
+        finally:
+            ws.close()
+
+    async def ws_anchor_generate(request):
+        from studio.anchor_gen import run_staged_batch
+        pid, kind, name = request.match_info["pid"], request.match_info["kind"], request.match_info["name"]
+        body = await request.json()
+        mode = str(body.get("mode") or "t2i").strip()
+        count = max(1, min(4, int(body.get("count") or 1)))
+        target = str(body.get("target") or "real").strip()
+        ws = Workspace(data)
+        try:
+            rec = ws.get_asset(pid, kind, name)
+            if body.get("canon") is not None or body.get("anchor_prompt") is not None:
+                rec = ws.update_asset(pid, kind, name, canon=body.get("canon"), anchor_prompt=body.get("anchor_prompt"))
+        except WorkspaceError as e:
+            ws.close()
+            return web.json_response({"error": str(e)}, status=400)
+        ws.close()
+
+        prompt = str(body.get("prompt") or rec.get("meta", {}).get("anchor_prompt") or rec.get("canon") or rec.get("display_name")).strip()
+        ref_abs = None
+        if mode == "i2i":
+            real_a = (rec.get("anchors") or {}).get("real")
+            if not real_a or not real_a.get("file"):
+                return web.json_response({"error": "부분 수정(I2I)을 하려면 먼저 실사 앵커 이미지가 있어야 합니다."}, status=400)
+            ref_abs = str((data / real_a["file"]).resolve())
+            edit_inst = str(body.get("edit_instruction") or "").strip()
+            if edit_inst:
+                prompt = f"Edit <image1> as requested while keeping the exact identity and overall composition of <image1>: {edit_inst}. Photorealistic, clean neutral studio lighting."
+
+        def _work(job_state):
+            job_state["total"] = count
+            job_state["logs"].append(f"{rec['display_name']} ({mode}, {count}장) 생성 중...")
+            res = run_staged_batch(
+                data,
+                [{"project_id": pid, "kind": kind, "name": name, "target": target, "mode": mode, "prompt": prompt, "ref_file": ref_abs, "count": count}],
+                comfy_dir=comfy,
+                on_log=lambda m: job_state["logs"].append(m),
+            )
+            ws2 = Workspace(data)
+            try:
+                last_rec = None
+                for r in res:
+                    last_rec = ws2.record_anchor(pid, kind, name, r["file_rel"], target=target, prompt=prompt, seed=r["seed"], mode=mode, lock=False)
+                    job_state["done"] += 1
+                return {"asset": last_rec, "files": [r["file_rel"] for r in res]}
+            finally:
+                ws2.close()
+
+        job = _start_ws_job(f"앵커 생성: {rec['display_name']}", _work)
+        return web.json_response(job)
+
+    async def ws_anchor_genre(request):
+        from studio.anchor_gen import GENRE_STYLE_PROMPTS, run_staged_batch
+        pid, kind, name = request.match_info["pid"], request.match_info["kind"], request.match_info["name"]
+        body = await request.json()
+        gid = str(body.get("genre") or "").strip()
+        if not gid:
+            return web.json_response({"error": "genre is required"}, status=400)
+        ws = Workspace(data)
+        try:
+            rec = ws.get_asset(pid, kind, name)
+        except WorkspaceError as e:
+            ws.close()
+            return web.json_response({"error": str(e)}, status=400)
+        ws.close()
+
+        real_a = (rec.get("anchors") or {}).get("real")
+        if not real_a or not real_a.get("file"):
+            return web.json_response({"error": "장르 앵커 파생 전에 실사 앵커를 먼저 생성하세요."}, status=400)
+        ref_abs = str((data / real_a["file"]).resolve())
+        prompt = str(body.get("prompt") or GENRE_STYLE_PROMPTS.get(gid) or GENRE_STYLE_PROMPTS["webtoon"]).strip()
+
+        def _work(job_state):
+            job_state["total"] = 1
+            job_state["logs"].append(f"{rec['display_name']} -> {gid} 장르 앵커 파생 중...")
+            res = run_staged_batch(
+                data,
+                [{"project_id": pid, "kind": kind, "name": name, "target": gid, "mode": "i2i", "prompt": prompt, "ref_file": ref_abs, "count": 1}],
+                comfy_dir=comfy,
+                on_log=lambda m: job_state["logs"].append(m),
+            )
+            ws2 = Workspace(data)
+            try:
+                r = res[0]
+                last_rec = ws2.record_anchor(pid, kind, name, r["file_rel"], target=gid, prompt=prompt, seed=r["seed"], mode="i2i", lock=False)
+                job_state["done"] = 1
+                return {"asset": last_rec, "file": r["file_rel"]}
+            finally:
+                ws2.close()
+
+        job = _start_ws_job(f"장르 파생({gid}): {rec['display_name']}", _work)
+        return web.json_response(job)
+
+    async def ws_anchors_auto_generate(request):
+        from studio.anchor_gen import run_staged_batch
+        pid = request.match_info["pid"]
+        body = await request.json() if request.can_read_body else {}
+        only_kind = body.get("kind")
+        overwrite = bool(body.get("overwrite"))
+        ws = Workspace(data)
+        try:
+            assets = ws.list_assets(pid, kind=only_kind)
+        except WorkspaceError as e:
+            ws.close()
+            return web.json_response({"error": str(e)}, status=400)
+        ws.close()
+
+        todo = []
+        for a in assets:
+            has_real = bool((a.get("anchors") or {}).get("real", {}).get("file"))
+            if has_real and not overwrite:
+                continue
+            prompt = (a.get("meta") or {}).get("anchor_prompt") or a.get("canon") or a.get("display_name")
+            todo.append({"project_id": pid, "kind": a["kind"], "name": a["name"], "target": "real", "mode": "t2i", "prompt": prompt, "count": 1})
+
+        if not todo:
+            return web.json_response({"id": "noop", "status": "done", "done": 0, "total": 0, "logs": ["생성할 미생성 실사 앵커가 없습니다."]})
+
+        def _work(job_state):
+            job_state["total"] = len(todo)
+            job_state["logs"].append(f"미생성 실사 앵커 {len(todo)}건 일괄 생성 시작...")
+            res = run_staged_batch(data, todo, comfy_dir=comfy, on_log=lambda m: job_state["logs"].append(m))
+            ws2 = Workspace(data)
+            try:
+                for r in res:
+                    j = r["job"]
+                    ws2.record_anchor(pid, j["kind"], j["name"], r["file_rel"], target="real", prompt=j["prompt"], seed=r["seed"], mode="t2i", lock=False)
+                    job_state["done"] += 1
+                return {"generated": len(res)}
+            finally:
+                ws2.close()
+
+        job = _start_ws_job(f"실사 앵커 일괄 자동 생성 ({len(todo)}건)", _work)
+        return web.json_response(job)
+
     async def ws_asset_delete(request):
         pid, kind, name = request.match_info["pid"], request.match_info["kind"], request.match_info["name"]
         ws = Workspace(data)
@@ -734,6 +959,13 @@ def make_app(data_dir=None, client_factory=None, comfy="http://127.0.0.1:8188", 
     app.router.add_get("/api/ws/projects/{pid}/assets", ws_assets_get)
     app.router.add_post("/api/ws/projects/{pid}/assets", ws_assets_post)
     app.router.add_delete("/api/ws/projects/{pid}/assets/{kind}/{name}", ws_asset_delete)
+    app.router.add_patch("/api/ws/projects/{pid}/assets/{kind}/{name}", ws_asset_patch)
+    app.router.add_post("/api/ws/projects/{pid}/assets/{kind}/{name}/anchor/generate", ws_anchor_generate)
+    app.router.add_post("/api/ws/projects/{pid}/assets/{kind}/{name}/anchor/genre", ws_anchor_genre)
+    app.router.add_post("/api/ws/projects/{pid}/assets/{kind}/{name}/anchor/upload", ws_anchor_upload)
+    app.router.add_post("/api/ws/projects/{pid}/assets/{kind}/{name}/anchor/select", ws_anchor_select)
+    app.router.add_post("/api/ws/projects/{pid}/anchors/auto_generate", ws_anchors_auto_generate)
+    app.router.add_get("/api/ws/jobs/{jid}", ws_job_get)
     app.router.add_get("/files/{rel:.+}", files)
     return app
 
