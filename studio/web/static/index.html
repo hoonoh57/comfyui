@@ -47,6 +47,7 @@ textarea{width:100%;resize:vertical}
 /* Main workspace area */
 main{flex:1;display:flex;flex-direction:column}
 .ws-pane{flex:1;display:flex;flex-direction:column}
+[hidden]{display:none !important}
 .ws-pane[hidden]{display:none}
 
 /* 3-column studio grid */
@@ -353,7 +354,7 @@ table.matrix th{background:#161922;color:#cfd6e6}
       <input id="mpTitle" placeholder="프로젝트 제목 (예: 수율 0.4%의 유령)">
       <textarea id="mpMemo" style="height:56px" placeholder="프로젝트 메모"></textarea>
       <div><div class="muted" style="margin-bottom:4px">사용할 장르 (복수 선택)</div><div id="mpGenres" class="row wrap"></div></div>
-      <button id="btnCreateProj" class="primary">프로젝트 생성</button>
+      <div class="row between"><button id="btnClearProj" type="button">새로 입력 (비우기)</button><div class="row"><button id="btnSaveProj" type="button" hidden>현재 프로젝트 수정</button><button id="btnCreateProj" class="primary">새 프로젝트 생성</button></div></div>
     </div>
     <div id="m-scen" style="display:flex;flex-direction:column;gap:8px" hidden>
       <div class="muted" id="msTargetProj"></div>
@@ -368,6 +369,7 @@ table.matrix th{background:#161922;color:#cfd6e6}
       <input id="meId" placeholder="회차 영문 ID (예: ep01)">
       <input id="meTitle" placeholder="회차 제목 (예: 제1화. 수율 0.4%의 유령)">
       <select id="meGenre"></select>
+      <div class="row between"><label class="muted" style="cursor:pointer"><input type="file" id="meTxtUpload" accept=".txt,text/plain" hidden><span style="display:inline-block;padding:4px 9px;border:1px solid var(--border);border-radius:5px;background:#262b38;color:var(--text)">.txt 파일 불러오기</span></label><span id="meTxtStat" class="muted"></span></div>
       <textarea id="meBody" style="height:140px" placeholder="회차 본문을 붙여넣으세요"></textarea>
       <button id="btnCreateEp" class="primary">회차 생성</button>
     </div>
@@ -702,28 +704,112 @@ function renderModalGenres() {
     lb.append(cb, " " + g.label); box.append(lb);
   }
 }
-function openModal(tab) {
-  $("manageModal").hidden = false; $("mMsg").textContent = "";
+function syncProjModalFromCurrent() {
+  if (CUR_PROJ) {
+    $("mpId").value = CUR_PROJ.id || "";
+    $("mpTitle").value = CUR_PROJ.title || "";
+    $("mpMemo").value = CUR_PROJ.memo || "";
+    for (const cb of document.querySelectorAll("#mpGenres input")) {
+      cb.checked = (CUR_PROJ.genres || []).includes(cb.value);
+    }
+    if ($("btnSaveProj")) $("btnSaveProj").hidden = false;
+  } else {
+    $("mpId").value = ""; $("mpTitle").value = ""; $("mpMemo").value = "";
+    if ($("btnSaveProj")) $("btnSaveProj").hidden = true;
+  }
+}
+
+function prefillScenarioModal() {
   $("msTargetProj").textContent = CUR_PROJ ? ("대상 프로젝트: " + CUR_PROJ.title + " (" + CUR_PROJ.id + ")") : "먼저 프로젝트를 생성하세요.";
+  const nextN = WS_SCENARIOS.length + 1;
+  $("msId").value = "season" + nextN;
+  $("msTitle").value = "본편 시즌" + nextN;
+  $("msLogline").value = CUR_SCEN ? (CUR_SCEN.logline || "") : "";
+  $("msWorld").value = CUR_SCEN ? (CUR_SCEN.world_memo || "") : "";
+}
+
+function prefillEpisodeModal() {
   $("meTargetScen").textContent = (CUR_PROJ && CUR_SCEN) ? ("대상 시나리오: " + CUR_PROJ.title + " > " + CUR_SCEN.title) : "먼저 시나리오를 생성하세요.";
   const mg = $("meGenre"); mg.replaceChildren(el("option", null, "장르 선택 (나중에 고르기)"));
-  if (CUR_PROJ) for (const gid of CUR_PROJ.genres) { const o = el("option", null, genreLabel(gid)); o.value = gid; mg.append(o); }
+  if (CUR_PROJ) {
+    for (const gid of CUR_PROJ.genres) {
+      const o = el("option", null, genreLabel(gid)); o.value = gid; mg.append(o);
+    }
+  }
+  const nextEp = WS_EPISODES.length + 1;
+  const pad = String(nextEp).padStart(2, "0");
+  $("meId").value = "ep" + pad;
+  $("meTitle").value = "제" + nextEp + "화. ";
+  const defGenre = (CUR_EP && CUR_EP.selected_genre) || (CUR_PROJ && CUR_PROJ.genres && CUR_PROJ.genres[0]) || "";
+  if (defGenre) mg.value = defGenre;
+  $("meBody").value = "";
+  if ($("meTxtStat")) $("meTxtStat").textContent = "";
+}
+
+function openModal(tab) {
+  $("manageModal").hidden = false; $("mMsg").textContent = "";
+  syncProjModalFromCurrent();
+  prefillScenarioModal();
+  prefillEpisodeModal();
   showMTab(tab || "proj");
 }
 function showMTab(t) {
   for (const k of ["proj", "scen", "ep"]) $("m-" + k).hidden = k !== t;
   for (const b of document.querySelectorAll("[data-mtab]")) b.className = b.dataset.mtab === t ? "primary" : "";
+  $("mMsg").textContent = "";
 }
 for (const b of document.querySelectorAll("[data-mtab]")) b.onclick = () => showMTab(b.dataset.mtab);
 $("btnManage").onclick = () => openModal("proj");
 $("btnNewEp").onclick = () => openModal("ep");
 $("btnCloseModal").onclick = () => { $("manageModal").hidden = true; };
 
+if ($("btnClearProj")) {
+  $("btnClearProj").onclick = () => {
+    $("mpId").value = ""; $("mpTitle").value = ""; $("mpMemo").value = "";
+    for (const cb of document.querySelectorAll("#mpGenres input")) cb.checked = (cb.value === "drama" || cb.value === "webtoon");
+    if ($("btnSaveProj")) $("btnSaveProj").hidden = true;
+    $("mpId").focus();
+  };
+}
+if ($("btnSaveProj")) {
+  $("btnSaveProj").onclick = async () => {
+    if (!CUR_PROJ) return;
+    const genres = [...document.querySelectorAll("#mpGenres input:checked")].map(x => x.value);
+    try {
+      const p = await patchJson("/api/ws/projects/" + encodeURIComponent(CUR_PROJ.id), {
+        title: $("mpTitle").value.trim(), memo: $("mpMemo").value.trim(), genres
+      });
+      WS_PROJECTS = await getJson("/api/ws/projects");
+      fillWsProjects(p.id); await onSelectProject(p.id, CUR_SCEN ? CUR_SCEN.id : "", CUR_EP ? CUR_EP.id : "");
+      $("manageModal").hidden = true;
+    } catch (e) { $("mMsg").className = "fail"; $("mMsg").textContent = e.message; }
+  };
+}
+if ($("meTxtUpload")) {
+  $("meTxtUpload").onchange = async (ev) => {
+    const f = ev.target.files[0]; if (!f) return;
+    const text = await f.text();
+    $("meBody").value = text;
+    if (!$("meTitle").value.trim() || /^제\d+화\.\s*$/.test($("meTitle").value.trim())) {
+      const firstLine = (text.split(/\r?\n/).find(l => l.trim()) || f.name.replace(/\.txt$/i, "")).trim();
+      $("meTitle").value = firstLine.slice(0, 80);
+    }
+    $("meTxtStat").textContent = f.name + " (" + text.length + "자)";
+    ev.target.value = "";
+  };
+}
+
 $("btnCreateProj").onclick = async () => {
   const genres = [...document.querySelectorAll("#mpGenres input:checked")].map(x => x.value);
+  const pid = $("mpId").value.trim();
+  if (CUR_PROJ && pid === CUR_PROJ.id) {
+    $("mMsg").className = "fail";
+    $("mMsg").textContent = "이미 존재하는 ID입니다. 수정하려면 '현재 프로젝트 수정'을, 새로 만들려면 '새로 입력(비우기)'을 누르세요.";
+    return;
+  }
   try {
     const p = await post("/api/ws/projects", {
-      id: $("mpId").value.trim(), title: $("mpTitle").value.trim(), memo: $("mpMemo").value.trim(), genres
+      id: pid, title: $("mpTitle").value.trim(), memo: $("mpMemo").value.trim(), genres
     });
     WS_PROJECTS = await getJson("/api/ws/projects");
     fillWsProjects(p.id); await onSelectProject(p.id);
@@ -853,8 +939,6 @@ function itemCard(x) {
       const name = pn.value.trim(), want = "@" + pk.value + ":" + name;
       if (!name) { pm.className = "fail"; pm.textContent = "이름을 넣으세요"; return; }
       if (parea.value === "crop" && !crop) { pm.className = "fail"; pm.textContent = "잘라낼 영역을 먼저 고르세요"; return; }
-      const exists = !!ASSETS[want];
-      if (exists && !confirm(want + " 에셋을 새 버전으로 교체할까요?")) return;
       const body = {asset_id: want, role: pr.value, canon: pc.value.trim(), new_version: exists};
       if (crop) body.crop = crop;
       pb.disabled = true; pm.className = "small"; pm.textContent = "등록 중...";
